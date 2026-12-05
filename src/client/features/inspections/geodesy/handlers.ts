@@ -1,9 +1,9 @@
 import { cushionSectionResult, presentCushionResult } from "../soil-cushion/form.js";
-import { sameCushionSurveyArea } from "../soil-cushion/evaluation.js";
+import { isArchivedCushionSurvey, sameCushionSurveyArea } from "../soil-cushion/evaluation.js";
 import type { LinkedJournalWrite } from "../../../types/module-records.js";
 import { inspectionLimitLabel } from "../limit-label.js";
 import { readSurveyMode, restoreSurveyMode } from "./survey-mode.js";
-import { getInspectionMode, inspectionOrigin, markInspectionMode, startNewInspection, serializeInspectionSave } from "../inspection-form.js";
+import { getInspectionMode, inspectionMetadata, markInspectionMode, startNewInspection, serializeInspectionSave } from "../inspection-form.js";
 import { isNormativeBearingLevel } from "../normative-rules.js";
 import { t } from "../../../shared/i18n/index.js";
 import {
@@ -165,6 +165,7 @@ export function bindGeodesyHandlers({
     if (data.status === "bad" && data.dataStatus !== "checked") geoResult.append(` — ${t("engineering_incomplete")}`);
     if (data.cushionSurvey) {
       geoResult.textContent = "";
+      document.getElementById("geoCushionArchive")!.hidden = true;
       presentCushionResult(data.cushionSurvey);
       data.lastMsg = cushionSectionResult(data.cushionSurvey);
       return;
@@ -229,9 +230,9 @@ export function bindGeodesyHandlers({
       const mode = getInspectionMode("geo");
       const sameLocation = !draft.cushionSurvey || (previous?.cushionSurvey &&
         sameCushionSurveyArea(previous.cushionSurvey, draft.cushionSurvey));
-      const historicPlan = previous?.cushionSurvey?.kind === "plan" && previous.cushionSurvey.basis;
-      const editing = mode === "edit" && previous?.surveyMode === scope && loaded && sameLocation && !historicPlan;
-      const origin = inspectionOrigin("geo", editing ? previous : undefined);
+      const archivedSurvey = isArchivedCushionSurvey(previous?.cushionSurvey);
+      const editing = mode === "edit" && previous?.surveyMode === scope && loaded && sameLocation && !archivedSurvey;
+      const origin = inspectionMetadata("geo", editing ? previous : undefined);
       if (draft.cushionSurvey && origin.repeatOf) {
         const original = nodes.get(origin.repeatOf)?.cushionSurvey;
         if (!original || !sameCushionSurveyArea(original, draft.cushionSurvey)) {
@@ -319,7 +320,7 @@ export function bindGeodesyHandlers({
                          (evaluation.hasFactXY ? "fact_only" : "empty"));
 
       const data: GeodesyNodeRecord = {
-      ...inspectionOrigin("geo", nodes.get(key)),
+      ...inspectionMetadata("geo", nodes.get(key)),
         acceptanceCriteria: readAcceptanceCriteria(document.getElementById("geo")),
         evaluationSchemaVersion: 2,
         coordinateUnit: "m", deviationUnit: "mm", measurementSchemaVersion: 2,
@@ -442,7 +443,7 @@ export function bindGeodesyHandlers({
                          (evaluation.hasFactXY ? "fact_only" : "empty"));
 
       const data: GeodesyNodeRecord = {
-      ...inspectionOrigin("geo", nodes.get(key)),
+      ...inspectionMetadata("geo", nodes.get(key)),
         acceptanceCriteria: readAcceptanceCriteria(document.getElementById("geo")),
         evaluationSchemaVersion: 2,
         coordinateUnit: "m", deviationUnit: "mm", measurementSchemaVersion: 2,
@@ -629,7 +630,7 @@ export function bindGeodesyHandlers({
                          (evaluation.hasFactXY ? "fact_only" : "empty"));
 
       const data: GeodesyNodeRecord = {
-      ...inspectionOrigin("geo", nodes.get(key)),
+      ...inspectionMetadata("geo", nodes.get(key)),
         acceptanceCriteria: readAcceptanceCriteria(document.getElementById("geo")),
         evaluationSchemaVersion: 2,
         coordinateUnit: "m", deviationUnit: "mm", measurementSchemaVersion: 2,
@@ -842,7 +843,7 @@ export function bindGeodesyHandlers({
                        (evaluation.hasProjXY ? "project_only" :
                        (evaluation.hasFactXY ? "fact_only" : "empty"));
     const data: GeodesyNodeRecord = {
-      ...inspectionOrigin("geo", nodes.get(key)),
+      ...inspectionMetadata("geo", nodes.get(key)),
       ...nodes.get(key),
         acceptanceCriteria: readAcceptanceCriteria(document.getElementById("geo")),
         evaluationSchemaVersion: 2,

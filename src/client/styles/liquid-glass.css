@@ -302,6 +302,13 @@
   .cushion-deviations dt { color: var(--text-muted); font-size: 12px; }
   .cushion-deviations dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .cushion-conclusion, .cushion-point-result small { overflow-wrap: anywhere; }
+  .cushion-heading { display: flex; align-items: center; gap: 8px; margin-block: 4px; }
+  .cushion-heading h4 { margin: 0; }
+  .inspection-comment { min-inline-size: 0; }
+  .inspection-comment > summary { cursor: pointer; }
+  .inspection-actions > .inspection-comment[open] { flex: 1 1 100%; }
+  .inspection-comment textarea { inline-size: 100%; box-sizing: border-box; margin-block-start: 8px; resize: vertical; }
+  .inspection-comment p, .inspection-archive p { white-space: pre-wrap; overflow-wrap: anywhere; }
   .cushion-point > [data-remove] { margin-block-start: 8px; }
   @media (max-width: 768px) {
     .cushion-points { max-block-size: clamp(8rem, 32dvh, 18rem); }

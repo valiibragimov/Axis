@@ -176,11 +176,10 @@ test("inspection persistence is atomic, recoverable and revision guarded in Fire
       const projectId = "soil-cushion-retry";
       await firestore.setDoc(firestore.doc(db, "projects", projectId), { ownerUid: "owner", createdBy: "owner" });
       const geo = runtime.createFirestoreGeodesyService({ getCurrentUserId: () => "owner" });
-      const evidence = { area: "Panel A", reference: "", coverageConfirmed: false, accuracyMm: null };
-      const design = [{ id: "H1", location: "Corner A", project: 10, actual: 10.051 },
-        { id: "H2", location: "Corner B", project: 10, actual: 10 }];
+      const design = [{ id: "H1", x: 1, y: 2, project: 10, actual: 10.051 },
+        { id: "H2", x: 2, y: 2, project: 10, actual: 10 }];
       const record = (points, repeatOf = null) => {
-        const { survey, criteria } = runtime.evaluateCushionHeight(points, evidence, "2026-12-05", true);
+        const { survey, criteria } = runtime.evaluateCushionHeight(points, "2026-12-05");
         return { construction: "soil_cushion", constructionCategory: "soil_cushion", constructionLabel: "Грунтовая подушка",
           constructionType: "Элемент", evaluationSchemaVersion: 2, measurementSchemaVersion: 2, coordinateUnit: "m",
           acceptanceCriteria: criteria, cushionSurvey: survey, createdAt: 1796428800000, surveyMode: "cushion-height",

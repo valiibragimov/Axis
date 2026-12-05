@@ -8,10 +8,47 @@ type Mode = "new" | "edit" | "repeat" | "saved";
 const getSection = (id: InspectionSection) => globalThis.document?.getElementById(id);
 const saves = new Set<InspectionSection>();
 
-export function markInspectionMode(id: InspectionSection, mode: Mode) {
+export function inspectionComment(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+const commentEditor = (id: InspectionSection) => getSection(id)?.querySelector<HTMLDetailsElement>(".inspection-actions [data-inspection-comment]");
+
+function commentDisclosure(doc: Document) {
+  const panel = doc.createElement("details");
+  panel.className = "inspection-comment";
+  const summary = doc.createElement("summary");
+  summary.dataset.i18n = "inspection_comment";
+  summary.textContent = t("inspection_comment");
+  panel.append(summary);
+  return panel;
+}
+
+function mountInspectionComment(section: HTMLElement) {
+  const actions = section.querySelector(".inspection-actions");
+  if (!actions || actions.querySelector("[data-inspection-comment]")) return;
+  const panel = commentDisclosure(section.ownerDocument);
+  panel.dataset.inspectionComment = "";
+  panel.firstElementChild!.classList.add("btn-small", "btn-secondary");
+  const input = section.ownerDocument.createElement("textarea");
+  input.rows = 3;
+  input.maxLength = 1000;
+  input.dataset.i18nAria = "inspection_comment";
+  input.setAttribute("aria-label", t("inspection_comment"));
+  panel.append(input);
+  actions.append(panel);
+}
+
+export function markInspectionMode(id: InspectionSection, mode: Mode, comment?: unknown) {
   const section = getSection(id);
   if (!section) return;
   section.dataset.inspectionMode = mode;
+  const editor = commentEditor(id);
+  const input = editor?.querySelector("textarea");
+  if (editor && input) {
+    if (mode !== "saved") input.value = mode === "edit" ? inspectionComment(comment) : "";
+    editor.open = false;
+  }
   if (mode !== "repeat") delete section.dataset.repeatSourceId;
   delete section.dataset.inspectionDirty;
 }
@@ -66,7 +103,7 @@ export function beginRepeatInspection(id: InspectionSection, sourceId: string) {
   }
   form?.querySelector("[data-acceptance]")?.dispatchEvent(new Event("change"));
   section.dispatchEvent(new Event("inspection-repeat"));
-  const result = form?.querySelector<HTMLElement>(".result");
+  const result = form?.querySelector<HTMLElement>(".result:not(.cushion-conclusion)");
   if (result) result.textContent = "";
   const assessment = form?.querySelector<HTMLSelectElement>("#strengthAssessmentVerdict");
   if (assessment) assessment.value = "";
@@ -91,7 +128,7 @@ export async function serializeInspectionSave<T>(id: InspectionSection, save: ()
       !(input instanceof HTMLInputElement && input.type === "checkbox")
     );
     if (!fields.some(input => input.value.trim())) {
-      const result = section?.querySelector<HTMLElement>(".result");
+      const result = section?.querySelector<HTMLElement>(".result:not(.cushion-conclusion)");
       if (result) {
         result.style.display = "";
         result.textContent = t("inspection_repeat_measurement_required");
@@ -122,14 +159,16 @@ interface InspectionHistoryRecord {
   constructionLabel?: unknown;
   measurementScope?: unknown;
   repeatOf?: unknown;
+  inspectionComment?: unknown;
 }
 
-export function inspectionOrigin(section: InspectionSection, previous?: InspectionHistoryRecord | null): { repeatOf?: string | null } {
+export function inspectionMetadata(section: InspectionSection, previous?: InspectionHistoryRecord | null): { repeatOf?: string | null; inspectionComment: string } {
+  const comment = inspectionComment(commentEditor(section)?.querySelector("textarea")?.value);
   const sourceId = getSection(section)?.dataset.repeatSourceId;
-  if (sourceId) return { repeatOf: sourceId };
-  if (!previous) return { repeatOf: null };
-  if (typeof previous.repeatOf === "string") return { repeatOf: previous.repeatOf };
-  return previous.repeatOf === null ? { repeatOf: null } : {};
+  if (sourceId) return { repeatOf: sourceId, inspectionComment: comment };
+  if (!previous) return { repeatOf: null, inspectionComment: comment };
+  if (typeof previous.repeatOf === "string") return { repeatOf: previous.repeatOf, inspectionComment: comment };
+  return previous.repeatOf === null ? { repeatOf: null, inspectionComment: comment } : { inspectionComment: comment };
 }
 
 export function setInspectionHistoryMetadata(row: HTMLElement, record: InspectionHistoryRecord, status: unknown, section: InspectionSection) {
@@ -160,6 +199,15 @@ export function setInspectionHistoryMetadata(row: HTMLElement, record: Inspectio
   const button = title.querySelector(".node-open-button");
   if (button) button.setAttribute("aria-label", [button.textContent?.trim(), meta.textContent].filter(Boolean).join(" · "));
   title.append(meta);
+  const comment = inspectionComment(record.inspectionComment);
+  if (comment) {
+    const panel = commentDisclosure(row.ownerDocument);
+    const text = row.ownerDocument.createElement("p");
+    text.textContent = comment;
+    panel.append(text);
+    panel.addEventListener("click", event => event.stopPropagation());
+    (row.querySelector(".node-content") ?? row).append(panel);
+  }
 }
 
 export function bindInspectionForms() {
@@ -169,7 +217,9 @@ export function bindInspectionForms() {
     const search = section?.querySelector<HTMLInputElement>("[data-inspection-search]");
     const status = section?.querySelector<HTMLSelectElement>("[data-inspection-status-filter]");
     const empty = section?.querySelector<HTMLElement>("[data-inspection-no-matches]");
-    if (!section || !list || !search || !status || !empty) continue;
+    if (!section) continue;
+    mountInspectionComment(section);
+    if (!list || !search || !status || !empty) continue;
     const filter = () => {
       const query = search.value.toLocaleLowerCase().trim();
       let rows = 0, matches = 0;

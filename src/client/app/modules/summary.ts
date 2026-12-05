@@ -1,4 +1,5 @@
 import { t } from "../../shared/i18n/index.js";
+import { inspectionComment } from "../../features/inspections/inspection-form.js";
 import { currentAssessmentStatus } from "../../features/inspections/assessment-status.js";
 import { taskLabel, taskStatus, rowStatus, actionLabel } from "../../features/control-plan/index.js";
 import type { WorkspaceContext } from "../workspace-context.js";
@@ -1058,6 +1059,24 @@ function getModuleReportStatusText(status) {
   return status.exceeded > 0 ? "Выявлены отклонения" : "Соответствует требованиям";
 }
 
+function formatReportComments(comments: string[]) {
+  return comments.length ? [t("inspection_comments"), ...comments].join("\n") : "";
+}
+
+function getReportComments() {
+  const sources: [string, Iterable<Record<string, unknown>>][] = [
+    ["Геодезия", workspace.nodes.values()], ["Армирование", getReinforcementChecks().values()],
+    ["Геометрия", workspace.geometryChecks.values()], ["Прочность", getStrengthChecks().values()]
+  ];
+  return sources.flatMap(([module, records]) => Array.from(records).flatMap(record => {
+    const comment = inspectionComment(record.inspectionComment);
+    if (!comment || record.deleted) return [];
+    const location = String(record.location || record.pointLabel || record.marking || "").trim();
+    const label = [module, record.constructionLabel || record.construction, location].filter(Boolean).join(" · ");
+    return [`${label} — ${comment}`];
+  }));
+}
+
 function buildSummaryReportModel() {
   const projectMeta = getSelectedProjectMeta();
   const projectNameValue = projectMeta.name || "—";
@@ -1113,6 +1132,7 @@ function buildSummaryReportModel() {
     systemLine: "Документ сформирован в системе «Axis».",
     basisText,
     modules,
+    comments: getReportComments(),
     issues,
     controlPlan,
     missingRequiredChecks,
@@ -1198,6 +1218,8 @@ function buildSummaryReportText() {
     }
   }
   lines.push("");
+  const comments = formatReportComments(model.comments);
+  if (comments) lines.push(comments, "");
   lines.push("5. Итоговое заключение");
   lines.push(model.conclusionText);
   lines.push("");
@@ -1444,13 +1466,14 @@ function initSummaryHandlers() {
 
 
 
-            const safeReportText = escapeHtml(reportText);
+            const fullReportText = [reportText, formatReportComments(localReportModel.comments)].filter(Boolean).join("\n\n");
+            const safeReportText = escapeHtml(fullReportText);
             contentEl.innerHTML = `
               <div class="summary-report-text">
                 <pre style="white-space: pre-wrap; font-family: inherit; line-height: 1.6; color: #e2e8f0;">${safeReportText}</pre>
               </div>
             `;
-            contentEl.dataset.plainText = reportText;
+            contentEl.dataset.plainText = fullReportText;
 
             if (btnCopy) {
               btnCopy.disabled = false;
@@ -1799,6 +1822,10 @@ function initSummaryHandlers() {
             drawTableRow(["—", "Блокирующих позиций ITP нет", "—", "—", "Дополнительные действия не требуются"], itpWidths);
           }
 
+          if (model.comments.length) {
+            drawSectionTitle(t("inspection_comments"));
+            for (const comment of model.comments) drawWrapped(comment, { size: 8.2, lineHeight: 4.6 });
+          }
           drawSectionTitle("5. Итоговое заключение");
           drawWrapped(model.conclusionText, { size: 8.2, lineHeight: 4.6 });
 

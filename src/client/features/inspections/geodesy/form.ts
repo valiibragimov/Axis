@@ -1739,7 +1739,7 @@ export function createGeodesyForm({
       return false;
     }
 
-    markInspectionMode("geo", "edit");
+    markInspectionMode("geo", "edit", n.inspectionComment);
 
     geoResult.dataset.loadedKey = key;
     geoResult.dataset.legacyUnits = n.coordinateUnit === "m" ? "0" : "1";
