@@ -1,4 +1,4 @@
-import { beginRepeatInspection, canReplaceInspectionProject, getInspectionMode } from "../../features/inspections/inspection-form.js";
+import { inspectionComment, beginRepeatInspection, canReplaceInspectionProject, getInspectionMode } from "../../features/inspections/inspection-form.js";
 import { t, translateStatus, translateEngineeringLabel } from "../../shared/i18n/index.js";
 import { refreshPendingProjectAnalytics } from "../services/analytics-current.js";
 import type { WorkspaceContext } from "../workspace-context.js";
@@ -910,7 +910,8 @@ async function loadJournalFromFirestore() {
       construction: getEntryConstructionLabel(entry),
       node: entry.context,
       status: entry.status,
-      details: entry.details
+      details: entry.details,
+      inspectionComment: entry.inspectionComment
     }));
     saveJournal();
     await loadIssuesFromFirestore();
@@ -984,6 +985,7 @@ async function upsertJournalEntry({ module, status, context = "", details = "", 
       sourceId
     }) as JournalEntryRecord;
 
+    if (sourceRecord) entry.inspectionComment = inspectionComment(sourceRecord.inspectionComment);
     if (evaluationSchemaVersion === 2) entry.evaluationSchemaVersion = 2;
 
     if (commitInspection) {
@@ -1011,6 +1013,7 @@ async function upsertJournalEntry({ module, status, context = "", details = "", 
           node: entry.context,
           status: entry.status,
           details: entry.details,
+          inspectionComment: entry.inspectionComment,
           sourceId: entry.sourceId || null
         }))
       : journalEntries.map((entry: JournalEntryRecord) => ({
@@ -1021,6 +1024,7 @@ async function upsertJournalEntry({ module, status, context = "", details = "", 
           node: entry.context,
           status: entry.status,
           details: entry.details,
+          inspectionComment: entry.inspectionComment,
           sourceId: entry.sourceId || null
         }));
     
@@ -1084,7 +1088,7 @@ function applyJournalFilter() {
 
   const query = (document.getElementById("journalSearch") as HTMLInputElement | null)?.value.trim().toLocaleLowerCase() || "";
   journalFilteredEntries = journalEntries.filter(entry => {
-    if (query && ![entry?.module, entry?.construction, entry?.node, entry?.context, entry?.status, entry?.details].some(value => String(value ?? "").toLocaleLowerCase().includes(query))) return false;
+    if (query && ![entry?.module, entry?.construction, entry?.node, entry?.context, entry?.status, entry?.details, entry?.inspectionComment].some(value => String(value ?? "").toLocaleLowerCase().includes(query))) return false;
     if (!entry) return false;
 
     if (expectedModuleName && entry.module !== expectedModuleName) {
@@ -1127,6 +1131,7 @@ async function setJournalFilters(module = null, construction = null) {
     node: entry.context,
     status: entry.status,
     details: entry.details,
+    inspectionComment: entry.inspectionComment,
   }));
 
   renderJournal();
@@ -1602,6 +1607,7 @@ function renderJournal() {
       context: e.node || e.context,
       status: e.status,
       details: e.details,
+      inspectionComment: e.inspectionComment,
       projectId: workspace.getProjectId() || null,
       sourceId: e.sourceId || null
     }));
@@ -1688,7 +1694,8 @@ function renderJournal() {
     }
 
     const tdDetails = document.createElement("td");
-    tdDetails.textContent = fullEntry.details || "";
+    const comment = inspectionComment(e.inspectionComment);
+    tdDetails.textContent = [fullEntry.details, comment ? `${t("inspection_comment")} — ${comment}` : ""].filter(Boolean).join("\n");
     tdDetails.style.whiteSpace = "pre-wrap";
 
     const tdActions = document.createElement("td");

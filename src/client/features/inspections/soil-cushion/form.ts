@@ -5,7 +5,7 @@ import { measurementNumber } from "../acceptance.js";
 import { localInspectionDate } from "../normative-rules.js";
 import type { GeodesyNodeRecord } from "../geodesy/types.js";
 import {
-  CUSHION_PLAN_METHOD, cushionIntersections, evaluateCushionHeight, evaluateCushionPlan,
+  CUSHION_PLAN_METHOD, cushionIntersections, evaluateCushionHeight, evaluateCushionPlan, isArchivedCushionSurvey,
   type AxisRange, type CushionSurvey, type HeightReading, type PlanReading, type SurveyStatus
 } from "./evaluation.js";
 
@@ -35,8 +35,8 @@ function field(group: HTMLElement, name: string, key: string, value: string | nu
   const control = document.createElement("input");
   control.name = name;
   control.value = String(value);
-  control.maxLength = name === "location" ? 160 : 32;
-  if (name !== "location") control.inputMode = "decimal";
+  control.maxLength = 32;
+  control.inputMode = "decimal";
   if (actual) control.dataset.side = "actual";
   label.append(caption, control);
   group.append(label);
@@ -77,13 +77,14 @@ function renderPlanRows(points: PlanReading[] = []) {
   document.getElementById("geoCushionRangeHint")!.hidden = !planRows().hidden;
 }
 
-function addHeightRow(point?: HeightReading) {
+function addHeightRow(point?: Pick<HeightReading, 'id' | 'project' | 'actual'> & Partial<Pick<HeightReading, 'x' | 'y'>>) {
   const id = point?.id ?? `H${heightIndex + 1}`;
   heightIndex = Math.max(heightIndex + 1, Number(id.slice(1)) || 0);
   const { group, fields } = row(heightRows(), id);
+  field(fields, "x", "cushion_x", point?.x);
+  field(fields, "y", "cushion_y", point?.y);
   field(fields, "projectH", "cushion_project_h", point?.project);
   field(fields, "actualH", "cushion_actual_h", point?.actual, true);
-  field(fields, "location", "cushion_location", point?.location);
   if (heightIndex > 2) {
     const remove = document.createElement("button");
     remove.type = "button";
@@ -92,19 +93,15 @@ function addHeightRow(point?: HeightReading) {
     remove.dataset.i18n = "cushion_remove";
     remove.textContent = t("cushion_remove");
     remove.setAttribute("aria-label", `${t("cushion_remove")} ${id}`);
-    remove.addEventListener("click", () => { group.remove(); input(panel(), "coverage").checked = false; preview(); });
+    remove.addEventListener("click", () => { group.remove(); preview(); });
     group.append(remove);
   }
 }
 
-function historicPlan(record: GeodesyNodeRecord | undefined) {
-  const survey = record?.cushionSurvey;
-  return survey?.kind === "plan" && survey.basis ? survey : null;
-}
-
 function evaluate() {
   const snapshot = getInspectionMode("geo") === "edit" ? restored : undefined;
-  const date = snapshot?.acceptanceCriteria?.effectiveOn ?? localInspectionDate();
+  const archived = isArchivedCushionSurvey(snapshot?.cushionSurvey);
+  const date = (!archived && snapshot?.acceptanceCriteria?.effectiveOn) || localInspectionDate();
   if (scope() === "cushion-plan") {
     const range = currentRange();
     const ids = intersections();
@@ -114,18 +111,17 @@ function evaluate() {
       return px == null || py == null || ax == null || ay == null ? [] :
         [{ id: row.dataset.point!, project: { x: px, y: py }, actual: { x: ax, y: ay } }];
     });
-    return evaluateCushionPlan(range, ids, points, historicPlan(snapshot) ? localInspectionDate() : date);
+    return evaluateCushionPlan(range, ids, points, date);
   }
   const points = Array.from(heightRows().querySelectorAll<HTMLElement>("[data-point]")).flatMap(row => {
+    const x = numeric(input(row, "x")), y = numeric(input(row, "y"));
     const project = numeric(input(row, "projectH")), actual = numeric(input(row, "actualH"));
-    return project == null || actual == null ? [] : [{ id: row.dataset.point!, project, actual, location: input(row, "location").value.trim() }];
+    return x == null || y == null || project == null || actual == null ? [] :
+      [{ id: row.dataset.point!, x, y, project, actual }];
   });
-  const full = points.length >= 2 && points.length === heightRows().childElementCount;
-  const evidence = { area: input(panel(), "surveyArea").value.trim(), reference: input(panel(), "surveyEvidence").value.trim(), accuracyMm: numeric(input(panel(), "accuracyMm")),
-    coverageConfirmed: input(panel(), "coverage").checked };
-  const evaluated = evaluateCushionHeight(points, evidence, date, full, snapshot?.cushionSurvey?.kind === "height" ? snapshot.acceptanceCriteria : undefined);
-  const validAccuracy = !input(panel(), "accuracyMm").value.trim() || (evidence.accuracyMm != null && evidence.accuracyMm > 0);
-  return { ...evaluated, full: full && validAccuracy };
+  const result = evaluateCushionHeight(points, date, !archived && snapshot?.cushionSurvey?.kind === "height" ? snapshot.acceptanceCriteria : undefined);
+  const full = result.survey.points.length >= 2 && result.survey.points.length === heightRows().childElementCount;
+  return { ...result, full };
 }
 
 function signed(delta: number) {
@@ -141,27 +137,16 @@ function metrics(survey: CushionSurvey, id: string): Array<[string, string]> {
   return point ? [["ΔH", signed(point.delta)]] : [];
 }
 
-function limitText(survey: CushionSurvey, id: string) {
-  if (survey.kind === "plan") {
-    const point = survey.points.find(candidate => candidate.id === id);
-    return point?.checks.map(check => {
-      const label = check.metric === "axis" ? t("cushion_axis_distance") :
-        check.metric === "axis-offset" ? t("cushion_axis_normal") : `Δ${check.metric}`;
-      return `${label} ${signed(check.delta)} [${check.min}; ${check.max}] · ${verdict(check.status)}`;
-    }).join(" · ") || "";
-  }
-  return survey.rule ? `±${survey.rule.max} ${t("form_mm")}` : "";
-}
-
 export function cushionSectionResult(survey: CushionSurvey) {
-  const label = t("cushion_area_result");
-  if (survey.kind === "plan") {
-    return survey.basis ? `${label} — ${verdict(survey.status)} · ${survey.basis.reference}` :
-      `${label} — ${t("cushion_no_plan_limit")} · ${t("cushion_method")} ${CUSHION_PLAN_METHOD}`;
-  }
-  const coverage = `${survey.points.length} / ${survey.rule?.minimumCount ?? 10} ${t("cushion_measurements")}`;
-  const rule = survey.rule ? ` · ±${survey.rule.max} ${t("form_mm")} · ${survey.rule.reference}` : "";
-  return `${label} — ${verdict(survey.status)} · ${coverage}${rule}`;
+  if (survey.kind === "plan") return t("cushion_no_plan_limit");
+  const distinct = survey.version === 2 ? survey.coverage.distinct : survey.points.length;
+  const required = survey.rule?.minimumCount ?? 10;
+  const result = distinct < required ? t("cushion_short_coverage") : t("cushion_unverified_layout");
+  const warnings = survey.version === 2 ? [
+    survey.coverage.duplicates.length ? `${t("cushion_duplicate_points")} ${survey.coverage.duplicates.length}` : "",
+    survey.coverage.isolated.length ? `${t("cushion_isolated_points")} ${survey.coverage.isolated.length}` : ""
+  ] : [];
+  return [`${t("cushion_area_result")} — ${verdict(survey.status)}`, `${distinct} / ${required}`, result, ...warnings].filter(Boolean).join(" · ");
 }
 
 function tag(status: SurveyStatus) {
@@ -188,14 +173,18 @@ function renderPointResult(element: HTMLElement, survey: CushionSurvey, id: stri
     list.append(metric);
   }
   element.append(list);
-  if (survey.kind === "height" || survey.basis) {
+  if (survey.kind === "height") {
     const point = survey.points.find(candidate => candidate.id === id);
+    if (survey.rule) {
+      const limit = document.createElement("small");
+      limit.textContent = `±${survey.rule.max} ${t("form_mm")}`;
+      element.append(limit);
+    }
     if (point) element.append(tag(point.status));
-    const limit = limitText(survey, id);
-    if (limit) {
-      const basis = document.createElement("small");
-      basis.textContent = limit;
-      element.append(basis);
+    if (survey.version === 2 && survey.coverage.duplicates.includes(id)) {
+      const note = document.createElement("small");
+      note.textContent = t("cushion_duplicate_point");
+      element.append(note);
     }
   }
 }
@@ -203,8 +192,7 @@ function renderPointResult(element: HTMLElement, survey: CushionSurvey, id: stri
 function preview() {
   const mode = scope();
   if (mode !== "cushion-plan" && mode !== "cushion-height") return;
-  const historical = mode === "cushion-plan" && getInspectionMode("geo") === "edit" ? historicPlan(restored) : null;
-  presentCushionResult(historical ?? evaluate().survey);
+  presentCushionResult(evaluate().survey);
 }
 
 export function presentCushionResult(survey: CushionSurvey) {
@@ -215,6 +203,7 @@ export function presentCushionResult(survey: CushionSurvey) {
   const result = document.getElementById("geoCushionPreview")!;
   result.className = `result cushion-conclusion ${survey.status === "ok" ? "ok" : survey.status === "bad" ? "not-ok" : ""}`;
   result.textContent = cushionSectionResult(survey);
+
 }
 
 export function refreshCushionMode() {
@@ -227,7 +216,7 @@ export function refreshCushionMode() {
 
 export function restoreCushionSurvey(record?: GeodesyNodeRecord) {
   if (!panel()) return;
-  restored = record?.cushionSurvey?.version === 1 ? record : undefined;
+  restored = record?.cushionSurvey ? record : undefined;
   const survey = restored?.cushionSurvey;
   selectors().forEach((select, index) => { select.value = survey?.kind === "plan" ? survey.range[index] : ""; });
   renderPlanRows(survey?.kind === "plan" ? survey.points : []);
@@ -235,10 +224,10 @@ export function restoreCushionSurvey(record?: GeodesyNodeRecord) {
   heightIndex = 0;
   if (survey?.kind === "height") survey.points.forEach(addHeightRow);
   else { addHeightRow(); addHeightRow(); }
-  input(panel(), "surveyArea").value = survey?.kind === "height" ? survey.evidence.area : "";
-  input(panel(), "surveyEvidence").value = survey?.kind === "height" ? survey.evidence.reference : "";
-  input(panel(), "accuracyMm").value = survey?.kind === "height" ? String(survey.evidence.accuracyMm ?? "") : "";
-  input(panel(), "coverage").checked = survey?.kind === "height" && survey.evidence.coverageConfirmed;
+  const archive = document.getElementById("geoCushionArchive") as HTMLDetailsElement;
+  archive.hidden = !isArchivedCushionSurvey(survey);
+  archive.open = false;
+  archive.querySelector("p")!.textContent = archive.hidden ? "" : record?.summaryText ?? "";
 }
 
 export function mountCushionSurvey() {
@@ -254,16 +243,14 @@ export function mountCushionSurvey() {
     }
     preview();
   });
-  panel().addEventListener("input", event => {
-    if (scope() === "cushion-plan" && historicPlan(restored)) restored = undefined;
-    const coverage = input(panel(), "coverage");
-    if (scope() === "cushion-height" && event.target !== coverage) coverage.checked = false;
+  panel().addEventListener("input", preview);
+  root().addEventListener("inspection-repeat", () => {
+    restored = undefined;
+    document.getElementById("geoCushionArchive")!.hidden = true;
     preview();
   });
-  root().addEventListener("inspection-repeat", () => { restored = undefined; preview(); });
   document.getElementById("btnAddCushionHeight")!.addEventListener("click", () => {
     addHeightRow();
-    input(panel(), "coverage").checked = false;
     heightRows().querySelector<HTMLElement>("[data-point]:last-child input")?.focus();
     preview();
   });
@@ -273,12 +260,13 @@ export function mountCushionSurvey() {
 export function readCushionSurvey(): GeodesyNodeRecord | null {
   const { survey, criteria, full } = evaluate();
   if (!full) return null;
-  const pointLabel = survey.kind === "plan" ? survey.points.map(point => point.id).join(" · ") : (survey.evidence.area || t("cushion_top"));
+  const anchor = survey.kind === "height" ? survey.points[0] : undefined;
+  const pointLabel = survey.kind === "plan" ? survey.points.map(point => point.id).join(" · ") :
+    [t("cushion_top"), anchor && `X ${anchor.x} / Y ${anchor.y}`].filter(Boolean).join(" · ");
   const lines = survey.points.map(point => [point.id, ...metrics(survey, point.id).map(([label, value]) => `${label} ${value}`),
     survey.kind === "height" ? verdict(point.status) : ""].filter(Boolean).join(" · "));
-  if (survey.kind === "height" && survey.evidence.reference) {
-    lines.push(`${survey.evidence.reference} · ${t("cushion_accuracy")} ${survey.evidence.accuracyMm ?? "—"}`);
-  }
+  const reference = survey.kind === "height" ? survey.rule?.reference : CUSHION_PLAN_METHOD;
+  if (reference) lines.push(reference);
   return { surveyMode: survey.kind === "plan" ? "cushion-plan" : "cushion-height", cushionSurvey: survey,
     measurementScope: survey.kind === "plan" ? "coordinates" : "height", pointLabel, acceptanceCriteria: criteria,
     status: survey.status, dataStatus: "checked", summaryText: [cushionSectionResult(survey), ...lines].join(" | ") };

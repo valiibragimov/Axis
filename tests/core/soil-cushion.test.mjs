@@ -44,25 +44,24 @@ test("incomplete or duplicated plan readings cannot be saved", () => {
   assert.equal(evaluate(points, []).full, false);
 });
 
-test("height limits are inclusive, area coverage and accuracy are independent, and exceedances never average out", () => {
+test("height limits are inclusive and coverage counts distinct coordinates without granting area acceptance", () => {
   const dates = ["2026-07-03", "2026-07-04", "2027-03-01"];
   assert.deepEqual(dates.map(date => api.soilCushionHeightCriteria(date).rules.geoHeight.validFrom), ["2025-01-27", "2026-07-04", "2027-03-01"]);
   assert.equal(api.soilCushionHeightCriteria("2026-02-30").confirmed, false);
   assert.equal(api.automaticCriteria("geo", "soil_cushion", { surface: "bottom" }, dates[1]).rules.geoHeight, undefined);
-  const readings = Array.from({ length: 10 }, (_, i) => ({ id: `H${i + 1}`, location: `Corner / axis label ${i + 1}`,
+  const readings = Array.from({ length: 10 }, (_, i) => ({ id: `H${i + 1}`, x: i * 5, y: 1,
     project: 100, actual: [100.05, 99.95][i] ?? 100 }));
-  const proof = { coverageConfirmed: true, area: "Area 1", reference: "Scheme 1 survey record 2", accuracyMm: 10 };
-  const measure = (points = readings, evidence = proof, full = true) => api.evaluateCushionHeight(points, evidence, dates[1], full).survey;
-  assert.equal(measure().status, "ok");
+  const measure = (points = readings) => api.evaluateCushionHeight(points, dates[1]).survey;
+  assert.equal(measure().status, "pending");
+  assert.deepEqual(measure().coverage, { distinct: 10, duplicates: [], isolated: [] });
+  assert.deepEqual(measure(readings.slice(0, 2)).points.map(point => point.status), ["ok", "ok"]);
   const large = measure([{ ...readings[0], project: 12345678, actual: 12345678.05 }]).points[0];
   assert.equal(large.delta, 50);
   assert.equal(large.status, "ok");
-  assert.equal(measure(readings.slice(0, 2)).status, "pending");
-  assert.deepEqual(measure(readings.slice(0, 2)).points.map(point => point.status), ["ok", "ok"]);
-  assert.equal(measure(readings, { ...proof, accuracyMm: 10.01 }).status, "pending");
-  assert.equal(measure(readings, { ...proof, accuracyMm: null }).status, "pending");
-  assert.equal(measure(readings, { ...proof, coverageConfirmed: false }).status, "pending");
-  assert.equal(measure(readings.map(point => ({ ...point, location: "Same place" }))).status, "pending");
-  assert.equal(measure(readings, proof, false).status, "pending");
+  const duplicate = { ...readings[9], x: 0 };
+  assert.deepEqual(measure([...readings.slice(0, 9), duplicate]).coverage, { distinct: 9, duplicates: ["H10"], isolated: [] });
+  const remote = { ...readings[9], x: 101 };
+  assert.deepEqual(measure([...readings.slice(0, 9), remote]).coverage.isolated, ["H10"]);
+  assert.equal(measure([{ ...readings[0], x: NaN }]).points.length, 0);
   assert.equal(measure([{ ...readings[0], actual: 100.05001 }, { ...readings[1], actual: 99.94999 }]).status, "bad");
 });

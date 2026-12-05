@@ -1,7 +1,7 @@
 import { mountSiteControl, readSiteControl, restoreSiteControl } from "../../features/inspections/site-control/form.js";
 import type { LinkedJournalWrite } from "../../types/module-records.js";
 import { inspectionLimitLabel } from "../../features/inspections/limit-label.js";
-import { inspectionOrigin, setInspectionHistoryMetadata } from "../../features/inspections/inspection-form.js";
+import { inspectionMetadata, setInspectionHistoryMetadata } from "../../features/inspections/inspection-form.js";
 import { getInspectionMode, markInspectionMode, canReplaceInspection, focusInspectionMode, startNewInspection, serializeInspectionSave } from "../../features/inspections/inspection-form.js";
 import { evaluateGeometryCheck as evaluateGeomCheck } from "../../features/inspections/geometry/evaluation.js";
 import { commonDimensionKeys, elementDimensionKeys, type PhysicalDimensions } from "../../features/inspections/geometry/dimensions.js";
@@ -3047,7 +3047,7 @@ function loadGeomCheck(id) {
   restoreAcceptanceCriteria(document.getElementById("geometry"), d.acceptanceCriteria);
   restoreSiteControl(document.querySelector<HTMLElement>("#geometry [data-step='2']")!, getSelectedConstructionKey(), d.siteControl);
   setCurrentGeomCheckId(id);
-  markInspectionMode("geometry", "edit");
+  markInspectionMode("geometry", "edit", d.inspectionComment);
   focusInspectionMode("geometry");
   return true;
 }
@@ -3107,7 +3107,7 @@ async function persistGeomCheck(skipJournalOnce: boolean) {
     : null;
 
   const data: GeometryCheckRecord = {
-    ...inspectionOrigin("geometry", existing),
+    ...inspectionMetadata("geometry", existing),
     ...existing,
     evaluationSchemaVersion: 2,
     physicalDimensions: structuredClone(commonPhysicalDimensions),

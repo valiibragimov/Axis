@@ -151,7 +151,11 @@
             </select>
             <div id="geoCushion" class="mt8" hidden>
               <div id="geoCushionPlan" hidden>
-                <p class="caption" data-i18n="cushion_geometry_hint">Для каждого пересечения введите проектные и фактические координаты одной и той же вершины верхнего контура подушки в общей системе координат. Проектные координаты берите с учётом отступов от осей.</p>
+                <div class="cushion-heading">
+                  <h4 data-i18n="cushion_plan"></h4>
+                  <button type="button" class="module-help-toggle" data-help-target="geoCushionPlanHelp" data-i18n-aria="cushion_help" aria-expanded="false">?</button>
+                </div>
+                <div id="geoCushionPlanHelp" hidden><p data-i18n="cushion_plan_help"></p></div>
                 <div class="cushion-fields cushion-axis-range">
                   <label><span data-i18n="cushion_first_letter">Первая буквенная ось</span><select data-cushion-axis></select></label>
                   <label><span data-i18n="cushion_last_letter">Последняя буквенная ось</span><select data-cushion-axis></select></label>
@@ -162,16 +166,18 @@
                 <div id="geoCushionPlanRows" class="cushion-points" role="region" tabindex="0" data-i18n-aria="cushion_plan" hidden></div>
               </div>
               <div id="geoCushionHeight" hidden>
-                <p class="caption" data-i18n="cushion_height_hint">Измеряйте верх готовой подушки. Для приёмки участка нужны не менее 10 точек по углам, в центре, на пересечениях осей и в местах изменения отметок, с шагом не более 50 м.</p>
+                <div class="cushion-heading">
+                  <h4 data-i18n="cushion_height"></h4>
+                  <button type="button" class="module-help-toggle" data-help-target="geoCushionHeightHelp" data-i18n-aria="cushion_help" aria-expanded="false">?</button>
+                </div>
+                <div id="geoCushionHeightHelp" hidden><p data-i18n="cushion_height_help"></p></div>
                 <div id="geoCushionHeightRows" class="cushion-points" role="region" tabindex="0" data-i18n-aria="cushion_height"></div>
                 <button id="btnAddCushionHeight" type="button" class="btn-secondary" data-i18n="cushion_add_height">Добавить точку</button>
-                <div class="cushion-fields mt8">
-                  <label><span data-i18n="cushion_area">Обозначение участка по схеме</span><input name="surveyArea" maxlength="160"></label>
-                  <label><span data-i18n="cushion_evidence">Исполнительная схема / протокол съёмки</span><input name="surveyEvidence" data-side="actual" maxlength="240"></label>
-                  <label><span data-i18n="cushion_accuracy">Погрешность измерений по протоколу, мм</span><input name="accuracyMm" data-side="actual" inputmode="decimal" maxlength="32"></label>
-                  <label><input name="coverage" type="checkbox" data-side="actual"> <span data-i18n="cushion_coverage">По схеме подтверждены расположение, полнота и шаг измерений на участке</span></label>
-                </div>
               </div>
+              <details id="geoCushionArchive" class="inspection-archive" hidden>
+                <summary data-i18n="cushion_archive"></summary>
+                <p></p>
+              </details>
               <p id="geoCushionPreview" class="result cushion-conclusion" role="status"></p>
             </div>
             <div id="geoSurvey" class="mt8">

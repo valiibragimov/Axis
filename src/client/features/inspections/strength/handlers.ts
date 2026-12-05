@@ -1,5 +1,5 @@
 import type { LinkedJournalWrite } from "../../../types/module-records.js";
-import { inspectionOrigin, setInspectionHistoryMetadata } from "../inspection-form.js";
+import { inspectionMetadata, setInspectionHistoryMetadata } from "../inspection-form.js";
 import { markInspectionMode, canReplaceInspection, focusInspectionMode, startNewInspection, serializeInspectionSave } from "../inspection-form.js";
 import { t } from "../../../shared/i18n/index.js";
 import { getConstructionLabel } from "../../../app/construction.js";
@@ -348,7 +348,7 @@ export function createStrengthActions({
     }
 
     const provisionalId = existingId || crypto.randomUUID();
-    const data = { ...form.readCheck(existing), ...inspectionOrigin("strength", existing) };
+    const data = { ...form.readCheck(existing), ...inspectionMetadata("strength", existing) };
     const evaluation = evaluateStrengthCheck(data);
     data.status = evaluation.status;
     data.summaryText = evaluation.summaryText;
@@ -403,7 +403,7 @@ export function createStrengthActions({
     const check = state.checks.get(checkId);
     if (!check || !canReplaceInspection("strength")) return false;
     if (form.restoreCheck(check) === false) return false;
-    markInspectionMode("strength", "edit");
+    markInspectionMode("strength", "edit", check.inspectionComment);
     setCurrentStrengthCheckId(state, checkId);
     await runCheck({ autoSave: false });
     focusInspectionMode("strength");

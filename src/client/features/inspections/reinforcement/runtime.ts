@@ -2,7 +2,7 @@ import { parameterCriteria } from "../automatic-rules.js";
 import { reinforcementMeasurementCriteria } from "../normative-rules.js";
 import type { LinkedJournalWrite } from "../../../types/module-records.js";
 import { inspectionLimitLabel } from "../limit-label.js";
-import { inspectionOrigin, setInspectionHistoryMetadata } from "../inspection-form.js";
+import { inspectionMetadata, setInspectionHistoryMetadata } from "../inspection-form.js";
 import { markInspectionMode, canReplaceInspection, startNewInspection, serializeInspectionSave } from "../inspection-form.js";
 import { comparePhysicalMeasurement, measurementNumber, type AcceptanceCriteria } from "../acceptance.js";
 import { t } from "../../../shared/i18n/index.js";
@@ -323,7 +323,7 @@ export function createReinforcementRuntime(
     const check = state.checks.get(id);
     if (!check || !canReplaceInspection("reinforcement")) return false;
     if (await form.restoreCheck({ ...check, id }) === false) return false;
-    markInspectionMode("reinforcement", "edit");
+    markInspectionMode("reinforcement", "edit", check.inspectionComment);
     form.openRestoredCheckForm();
     return true;
   }
@@ -467,7 +467,7 @@ export function createReinforcementRuntime(
         ? current
         : null;
     const provisionalId = currentId && (!current || existing) ? currentId : crypto.randomUUID();
-    Object.assign(candidate, inspectionOrigin("reinforcement", existing));
+    Object.assign(candidate, inspectionMetadata("reinforcement", existing));
     const evaluation = evaluateReinforcementCheck(candidate);
     candidate.status = evaluation.status;
     candidate.summaryText = evaluation.summaryText;
