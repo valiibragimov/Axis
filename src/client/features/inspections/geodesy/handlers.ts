@@ -255,7 +255,7 @@ export function bindGeodesyHandlers({
       try {
         const journalId = await upsertJournalEntry({
           evaluationSchemaVersion: 2, module: "Геодезия",
-          status: draft.status === "bad" ? "exceeded" : draft.status === "ok" ? "ok" : "pending",
+          status: draft.status === "bad" ? "exceeded" : draft.status === "ok" || draft.status === "measured" ? draft.status : "pending",
           projectId, sourceRecord: record,
           commitInspection: (journal: LinkedJournalWrite) => saveProjectNode(projectId, key, record, journal),
           context: draft.pointLabel || "", details: String(draft.summaryText), sourceId: key,

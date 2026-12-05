@@ -140,7 +140,10 @@
             <span data-mode="saved" data-i18n="inspection_saved_hint">Следующее сохранение создаст отдельную запись. Для правки откройте запись из истории.</span>
           </div>
         <h3 class="inspection-form-title" data-i18n="inspection_measurements">Измерения</h3>
-            <label for="geoSurveyMode" data-i18n="cushion_survey_type">Вид геодезического контроля</label>
+            <div class="cushion-heading geo-survey-mode-heading">
+              <label for="geoSurveyMode" data-i18n="cushion_survey_type">Вид геодезического контроля</label>
+              <button id="geoCushionPlanHelpToggle" type="button" class="module-help-toggle" data-help-target="geoCushionPlanHelp" data-i18n-aria="cushion_help" aria-expanded="false" hidden></button>
+            </div>
             <select id="geoSurveyMode" class="ui-select">
               <option value="binding">Привязка конструкции к осям</option>
               <option value="axis">Разбивочные оси · пересечение</option>
@@ -151,10 +154,6 @@
             </select>
             <div id="geoCushion" class="mt8" hidden>
               <div id="geoCushionPlan" hidden>
-                <div class="cushion-heading">
-                  <h4 data-i18n="cushion_plan"></h4>
-                  <button type="button" class="module-help-toggle" data-help-target="geoCushionPlanHelp" data-i18n-aria="cushion_help" aria-expanded="false">?</button>
-                </div>
                 <div id="geoCushionPlanHelp" hidden><p data-i18n="cushion_plan_help"></p></div>
                 <div class="cushion-fields cushion-axis-range">
                   <label><span data-i18n="cushion_first_letter">Первая буквенная ось</span><select data-cushion-axis></select></label>
@@ -178,7 +177,7 @@
                 <summary data-i18n="cushion_archive"></summary>
                 <p></p>
               </details>
-              <p id="geoCushionPreview" class="result cushion-conclusion" role="status"></p>
+              <div id="geoCushionPreview" class="result cushion-conclusion" role="status"></div>
             </div>
             <div id="geoSurvey" class="mt8">
               <div id="geoSurveyCatalog">
@@ -441,7 +440,7 @@
         <div class="inspection-actions">
           <div class="row">
                   <button id="btnGeo" class="btn-primary lg-btn lg-btn--pill wizard-hide-mobile" data-ignore-lock="1">
-                    <span class="lg-btn__label" data-i18n="form_inspect_and_save">Проверить и сохранить</span>
+                    <span class="lg-btn__label" data-geo-save-label data-i18n="form_inspect_and_save">Проверить и сохранить</span>
                   </button>
                 </div>
           <div class="row">
@@ -464,6 +463,7 @@
                     <option value="" data-i18n="inspection_filter_all">Все статусы</option>
                     <option value="ok" data-i18n="saved_ok">В норме</option>
                     <option value="exceeded" data-i18n="saved_exceeded">Есть отклонения</option>
+                    <option value="measured" data-i18n="inspection_measured">Измерено</option>
                     <option value="pending" data-i18n="inspection_filter_pending">Требуется проверка</option>
                   </select>
                 </label>
@@ -485,7 +485,7 @@
         </div>
 
         <div class="wizard-footer" data-wizard-footer>
-          <button type="button" class="btn-primary lg-btn lg-btn--pill wizard-primary-btn" data-trigger="#btnGeo" data-i18n="form_inspect_and_save">Проверить и сохранить</button>
+          <button type="button" class="btn-primary lg-btn lg-btn--pill wizard-primary-btn" data-trigger="#btnGeo" data-geo-save-label data-i18n="form_inspect_and_save">Проверить и сохранить</button>
         </div>
       </div>
     </section>

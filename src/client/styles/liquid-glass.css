@@ -229,6 +229,7 @@
   .journal-sessions .row { margin-top: 12px; }
   .journal-table-wrap { padding: 0; border-radius: 6px; }
   .journal-table-wrap th, .journal-table-wrap td { padding: 10px 12px; }
+  .journal-mini-analytics-item[hidden] { display: none; }
   .journal-status-badge { background: var(--surface-subtle); color: var(--text-muted); border: 1px solid var(--border); border-radius: 4px; font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; }
   .journal-status-badge.ok, .journal-status-badge.resolved { color: var(--success); background: color-mix(in srgb, var(--success) 8%, var(--surface)); border-color: color-mix(in srgb, var(--success) 35%, var(--border)); }
   .journal-status-badge.exceeded { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--surface)); border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
@@ -294,13 +295,20 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px 10px;
   }
-  .cushion-axis-range { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
+  .cushion-axis-range { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .cushion-fields label { min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
   .cushion-fields :is(input:not([type="checkbox"]), select) { inline-size: 100%; min-inline-size: 0; margin-block: 3px 0; }
   .cushion-point-result { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-block-start: 8px; }
   .cushion-deviations { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 0; flex: 1 1 100%; }
   .cushion-deviations dt { color: var(--text-muted); font-size: 12px; }
   .cushion-deviations dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  #geo:not([data-survey-mode="cushion-plan"]) .geo-survey-mode-heading { display: contents; }
+  #geo[data-survey-mode="cushion-plan"] [data-help-target="geoHelpContent"], #geoCushionPlanHelpToggle[hidden] { display: none; }
+  #geo[data-survey-mode="cushion-plan"] .cushion-conclusion > .cushion-deviations {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+    margin-block-start: 6px;
+  }
   .cushion-conclusion, .cushion-point-result small { overflow-wrap: anywhere; }
   .cushion-heading { display: flex; align-items: center; gap: 8px; margin-block: 4px; }
   .cushion-heading h4 { margin: 0; }
