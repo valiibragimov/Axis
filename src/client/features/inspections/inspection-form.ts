@@ -1,4 +1,3 @@
-import { localInspectionDate } from "./normative-rules.js";
 import { getConstructionCategoryLabel, getConstructionLabel } from "../../app/construction.js";
 import { t, translateEngineeringLabel } from "../../shared/i18n/index.js";
 
@@ -65,11 +64,8 @@ export function beginRepeatInspection(id: InspectionSection, sourceId: string) {
     else input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   }
-  const date = form?.querySelector<HTMLInputElement>("[data-normative-date]");
-  if (date) {
-    date.value = localInspectionDate();
-    date.dispatchEvent(new Event("change"));
-  }
+  form?.querySelector("[data-acceptance]")?.dispatchEvent(new Event("change"));
+  section.dispatchEvent(new Event("inspection-repeat"));
   const result = form?.querySelector<HTMLElement>(".result");
   if (result) result.textContent = "";
   const assessment = form?.querySelector<HTMLSelectElement>("#strengthAssessmentVerdict");
@@ -145,7 +141,9 @@ export function setInspectionHistoryMetadata(row: HTMLElement, record: Inspectio
   const time = timestamp && typeof timestamp === "object" && "toMillis" in timestamp && typeof timestamp.toMillis === "function"
     ? Number(timestamp.toMillis()) : Number(timestamp);
   const currentText = row.textContent?.replace(/\s+/g, " ").trim().toLowerCase() || "";
-  const kind = section === "geo" ? (record.measurementScope === "height" ? "history_bearing_level" : "history_coordinates") :
+  const kind = section === "geo" ? (record.construction === "soil_cushion"
+    ? (record.measurementScope === "height" ? "cushion_height" : "cushion_plan")
+    : (record.measurementScope === "height" ? "history_bearing_level" : "history_coordinates")) :
     section === "geometry" ? "history_geometry" : section === "reinforcement" ? "history_reinforcement" : "history_strength";
   const constructionKey = String(record.construction || record.constructionType || "");
   const construction = translateEngineeringLabel(String(record.constructionLabel || getConstructionLabel(constructionKey) || ""));

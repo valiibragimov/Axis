@@ -266,6 +266,11 @@
   #geo[data-survey-mode="axis"] :is(#geoSurveyElement, .geo-survey-project),
   #geo[data-survey-mode="height"] .geo-survey-second { display: none; }
   #geo[data-survey-mode="binding"] :is(#projHField, #factHField, #tolHFieldWrap) { display: none !important; }
+  #geo:is([data-survey-mode="cushion-plan"], [data-survey-mode="cushion-height"]) #geoLegacyFields,
+  #constructionFieldShell[hidden],
+  #geo[data-survey-mode^="cushion-"] [data-acceptance] { display: none; }
+  #geoCushion [data-point] { margin-block: 0.75rem; min-inline-size: 0; }
+  #geoCushion :is(label, p) { min-width: 0; overflow-wrap: anywhere; }
   #geoSurvey label { min-width: 0; }
   #geoAxisDesign, #geoSurveyPreview { overflow-wrap: anywhere; }
   [data-site-control] label, [data-acceptance] label { min-width: 0; }

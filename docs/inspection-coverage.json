@@ -1,7 +1,42 @@
 {
   "version": "axis-2026-11-14.1",
-  "reviewedOn": "2026-11-14",
+  "reviewedOn": "2026-12-05",
   "rows": [
+    {
+      "category": "soil_cushion",
+      "construction": "soil_cushion",
+      "subtype": "",
+      "element": "",
+      "module": "geodesy",
+      "parameter": "cushionPlan",
+      "status": "Автоматизировано по проектному критерию",
+      "reason": "Плановое положение характерных точек контура по подтверждённым критериям РД. Приёмка участка требует подтверждения полного проектного объёма.",
+      "rules": [],
+      "fields": [
+        "cushionSurvey.range",
+        "cushionSurvey.points",
+        "cushionSurvey.basis"
+      ]
+    },
+    {
+      "category": "soil_cushion",
+      "construction": "soil_cushion",
+      "subtype": "",
+      "element": "",
+      "module": "geodesy",
+      "parameter": "cushionHeight",
+      "status": "Автоматизировано по нормативу",
+      "reason": "Верх готовой подушки. Приёмка участка требует не менее 10 точек, подтверждения покрытия и точности съёмки.",
+      "rules": [
+        "sp45-cushion-top"
+      ],
+      "fields": [
+        "cushionSurvey.points",
+        "cushionSurvey.evidence",
+        "cushionSurvey.rule",
+        "acceptanceCriteria"
+      ]
+    },
     {
       "category": "earthworks",
       "construction": "excavation",

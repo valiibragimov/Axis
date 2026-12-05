@@ -34,7 +34,6 @@ export function mountAcceptanceCriteria(root: HTMLElement, keys: Array<{ key: st
     const input = document.createElement("input"); input.type = type; input.step = "any";
     label.append(input); parent.append(label); return input;
   };
-  const date = field(panel, "Дата проверки", "date"); date.dataset.normativeDate = ""; date.value = localInspectionDate(); date.max = date.value;
   const fields = document.createElement("div"); fields.className = "grid-2"; panel.append(fields);
   for (const [key, title, options, scope] of conditions) {
     const label = document.createElement("label"); label.textContent = title; label.dataset.scope = scope;
@@ -67,7 +66,7 @@ export function mountAcceptanceCriteria(root: HTMLElement, keys: Array<{ key: st
     const selection = document.getElementById("construction")?.dataset;
     const pileElement = selection?.pileElementKey;
     const behavior = getConstructionModuleBehavior(construction, automatic.module, selection?.subtypeKey, pileElement);
-    panel.hidden = !behavior.supported;
+    panel.hidden = !behavior.supported || construction === "soil_cushion";
     const value = (key: string) => fields.querySelector<HTMLInputElement>(`[data-condition="${key}"]`)?.value;
     const bearing = ["foundation_slab", "strip_foundation", "floor_slab"].includes(construction);
     const surveyMode = automatic.module === "geo" ? panel.closest("#geo")?.getAttribute("data-survey-mode") : null;
@@ -145,15 +144,13 @@ export function readAcceptanceCriteria(root: ParentNode | null): AcceptanceCrite
     project[group.dataset.limit!] = { reference: group.querySelector<HTMLInputElement>("[data-reference]")?.value.trim() || "", confirmed: group.querySelector<HTMLInputElement>("[data-confirmed]")?.checked === true,
       min: measurementNumber(group.querySelector<HTMLInputElement>('[data-bound="min"]')?.value), max: measurementNumber(group.querySelector<HTMLInputElement>('[data-bound="max"]')?.value) };
   });
-  const date = panel.querySelector<HTMLInputElement>("[data-normative-date]")?.value || "";
-  const criteria = automaticCriteria(automatic.module, automatic.construction(), context, date <= localInspectionDate() ? date : "", project);
+  const criteria = automaticCriteria(automatic.module, automatic.construction(), context, localInspectionDate(), project);
   for (const key of Object.keys(criteria.limits)) criteria.limits[key] = parameterCriteria(criteria, key, null)?.limits[key] || { min: null, max: null };
   return criteria;
 }
 
 export function restoreAcceptanceCriteria(root: ParentNode | null, criteria?: AcceptanceCriteria | null) {
   const panel = root?.querySelector("[data-acceptance]"); if (!panel) return; restored.delete(panel);
-  const date = panel.querySelector<HTMLInputElement>("[data-normative-date]"); if (date) date.value = criteria?.effectiveOn || localInspectionDate();
   panel.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-condition]").forEach(input => { input.value = criteria?.context?.[input.dataset.condition!] || ""; });
   panel.querySelectorAll<HTMLElement>("[data-limit]").forEach(group => {
     const value = criteria?.projectCriteria?.[group.dataset.limit!];

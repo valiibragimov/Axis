@@ -1576,6 +1576,11 @@ const preparationNotApplicable = (module: InspectionModule) => notApplicableModu
   "Для этого вида подготовительных работ проверка в данном модуле не применяется.");
 
 export const INSPECTION_REGISTRY = Object.freeze({
+  soil_cushion: Object.freeze({ category: "soil_cushion", construction: "soil_cushion", modules: Object.freeze({
+    geodesy: moduleConfig("geodesy", "object", [FIELDS.projX, FIELDS.factX, FIELDS.projY, FIELDS.factY, FIELDS.projH, FIELDS.factH], [], [], [],
+      "Плановая привязка и контроль верхней поверхности грунтовой подушки."),
+    geometry: preparationNotApplicable("geometry"), reinforcement: preparationNotApplicable("reinforcement"), strength: preparationNotApplicable("strength")
+  }) }),
   excavation: Object.freeze({ category: "earthworks", construction: "excavation", modules: Object.freeze({
     geodesy: preparationGeodesyModule, geometry: moduleConfig("geometry", "object", [], [], [], [], "Размеры котлована: допуск требует подтверждённого проектного основания."),
     reinforcement: preparationNotApplicable("reinforcement"), strength: preparationNotApplicable("strength")

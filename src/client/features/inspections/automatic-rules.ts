@@ -35,8 +35,32 @@ export function validInspectionDate(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 }
 
+/** Reviewed text of table M.1, item 15г and its cross-reference to table 6.3. */
+export function soilCushionHeightCriteria(date: string): AcceptanceCriteria {
+  const revisions = ["2025-01-27", "2026-07-04", "2027-03-01"] as const;
+  const index = date >= revisions[2] ? 2 : date >= revisions[1] ? 1 : 0;
+  const validFrom = revisions[index] ?? revisions[0];
+  const validTo = index === 0 ? "2026-07-03" : index === 1 ? "2027-02-28" : null;
+  const revision = index >= 2 ? "изм. № 1–4, включая положения с 01.03.2027" :
+    index === 1 ? "изм. № 1–4, редакция с 04.07.2026" : "изм. № 1–3, редакция с 17.01.2022";
+  const document = "СП 45.13330.2017 «Земляные сооружения, основания и фундаменты»";
+  const reference = `СП 45.13330.2017, табл. М.1, поз. 15г; объём — табл. 6.3, поз. 5 (${revision})`;
+  const context = { construction: "soil_cushion", module: "geo", surface: "finished_top" };
+  const effective = validInspectionDate(date) && date >= validFrom;
+  const rule: AppliedRule = {
+    id: "sp45-cushion-top", version: AUTOMATIC_RULESET, kind: "normative", parameter: "geoHeight", unit: "mm",
+    document, revision, reference, validFrom, validTo, min: -50, max: 50, minimumCount: 10,
+    method: "Не менее 10 измерений на участок, по углам, в центре, на пересечениях осей и изменениях отметок, шаг не более 50 м. Погрешность не более 10 мм по СП 126.13330.2017, изм. № 1–2, п. 8.6.",
+    conditions: context
+  };
+  return { schemaVersion: 2, reference: effective ? reference : "", effectiveOn: date, normativeRule: rule.id,
+    confirmed: effective, context, rules: effective ? { geoHeight: rule } : {},
+    limits: effective ? { geoHeight: { min: rule.min, max: rule.max } } : {} };
+}
+
 export function automaticCriteria(module: NormativeModule, construction: string, context: Record<string, string>, date: string,
   project: Record<string, ProjectCriterion> = {}): AcceptanceCriteria {
+  if (construction === "soil_cushion" && module === "geo" && context.surface === "finished_top") return soilCushionHeightCriteria(date);
   const rules: Record<string, AppliedRule> = {};
   const limits: AcceptanceCriteria["limits"] = {};
   const missing: string[] = [];

@@ -1,4 +1,4 @@
-import { measurementNumber } from "../acceptance.js";
+import { measurementDeltaMm, measurementNumber } from "../acceptance.js";
 
 export interface AxisIntersection {
   id: string;
@@ -22,15 +22,21 @@ export interface AxisObservation {
   distance: number;
 }
 
+export function planDeviation(projectX: number, projectY: number, actualX: number, actualY: number, scale = 1000) {
+  const dx = scale === 1000 ? measurementDeltaMm(projectX, actualX) : actualX - projectX;
+  const dy = scale === 1000 ? measurementDeltaMm(projectY, actualY) : actualY - projectY;
+  const distance = Math.hypot(dx, dy);
+  return Number.isFinite(distance) ? { dx, dy, distance } : null;
+}
+
 export function evaluateAxisIntersection(point: AxisIntersection, xValue: unknown, yValue: unknown, evidence: string) {
   const x = measurementNumber(xValue);
   const y = measurementNumber(yValue);
   if (x == null || y == null || !evidence.trim()) return null;
   const scale = point.unit === "m" ? 1000 : 1;
-  const dx = (x - point.x) * scale;
-  const dy = (y - point.y) * scale;
-  const distance = Math.hypot(dx, dy);
-  if (!Number.isFinite(distance)) return null;
+  const deviation = planDeviation(point.x, point.y, x, y, scale);
+  if (!deviation) return null;
+  const { dx, dy, distance } = deviation;
   const criterion = point.criterion;
   const status = criterion && criterion.maxMm > 0 && Number.isFinite(criterion.maxMm) && criterion.reference.trim()
     ? distance <= criterion.maxMm + 1e-7 ? "ok" : "bad"

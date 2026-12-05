@@ -2,7 +2,7 @@ import { mountSiteControl, readSiteControl, restoreSiteControl } from "../../fea
 import type { LinkedJournalWrite } from "../../types/module-records.js";
 import { inspectionLimitLabel } from "../../features/inspections/limit-label.js";
 import { inspectionOrigin, setInspectionHistoryMetadata } from "../../features/inspections/inspection-form.js";
-import { markInspectionMode, canReplaceInspection, focusInspectionMode, startNewInspection, serializeInspectionSave } from "../../features/inspections/inspection-form.js";
+import { getInspectionMode, markInspectionMode, canReplaceInspection, focusInspectionMode, startNewInspection, serializeInspectionSave } from "../../features/inspections/inspection-form.js";
 import { evaluateGeometryCheck as evaluateGeomCheck } from "../../features/inspections/geometry/evaluation.js";
 import { commonDimensionKeys, elementDimensionKeys, type PhysicalDimensions } from "../../features/inspections/geometry/dimensions.js";
 import { mountPhysicalDimensions } from "../ui/physical-dimensions.js";
@@ -3057,6 +3057,10 @@ async function saveGeomCheck({ skipJournalOnce = false } = {}) {
 
 async function persistGeomCheck(skipJournalOnce: boolean) {
   if (!validateProject(getCurrentProjectId())) return;
+  if (getSelectedConstructionKey() === "excavation" && !["edit", "repeat"].includes(getInspectionMode("geometry") ?? "")) {
+    showNotification(t("cushion_excavation_historical"), "warning");
+    return;
+  }
   console.log("[btnSaveGeomCheck] currentProjectId:", getCurrentProjectId());
 
   const existing = getCurrentGeomCheckId() && geomChecks.has(getCurrentGeomCheckId())

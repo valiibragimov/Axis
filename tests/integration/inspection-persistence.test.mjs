@@ -42,7 +42,7 @@ test("inspection persistence is atomic, recoverable and revision guarded in Fire
   globalThis.integrationInspectionDb = db;
   try {
     const bundle = await build({
-      stdin: { resolveDir: process.cwd(), contents: `export * from './src/client/app/repositories/firestore-repository.ts'; export * from './src/client/app/services/analytics-current.ts'; export * from './src/client/app/services/inspection-sync.ts'; export { createFirestoreStrengthService } from './src/client/features/inspections/strength/firestore-service.ts';` },
+      stdin: { resolveDir: process.cwd(), contents: `export * from './src/client/app/repositories/firestore-repository.ts'; export * from './src/client/app/services/analytics-current.ts'; export * from './src/client/app/services/inspection-sync.ts'; export { createFirestoreGeodesyService } from './src/client/features/inspections/geodesy/firestore-service.ts'; export { evaluateCushionHeight } from './src/client/features/inspections/soil-cushion/evaluation.ts'; export { createFirestoreStrengthService } from './src/client/features/inspections/strength/firestore-service.ts';` },
       bundle: true, write: false, platform: "node", format: "esm",
       plugins: [{ name: "emulator-sdk", setup(context) {
         context.onResolve({ filter: /infrastructure\/firebase\/firestore\.js$/ }, () => ({ path: "sdk", namespace: "emulator" }));
@@ -171,6 +171,38 @@ test("inspection persistence is atomic, recoverable and revision guarded in Fire
       const saved = (await runtime.getProjectDocSnapshot(retryProject)).data();
       assert.equal(saved.analyticsCurrent.totalChecks, 1);
       assert.equal(saved.inspectionSync.pending, false);
+    });
+    await t.test("soil cushion snapshots survive acknowledgement loss and link repeat control without overwriting evidence", async () => {
+      const projectId = "soil-cushion-retry";
+      await firestore.setDoc(firestore.doc(db, "projects", projectId), { ownerUid: "owner", createdBy: "owner" });
+      const geo = runtime.createFirestoreGeodesyService({ getCurrentUserId: () => "owner" });
+      const evidence = { area: "Panel A", reference: "", coverageConfirmed: false, accuracyMm: null };
+      const design = [{ id: "H1", location: "Corner A", project: 10, actual: 10.051 },
+        { id: "H2", location: "Corner B", project: 10, actual: 10 }];
+      const record = (points, repeatOf = null) => {
+        const { survey, criteria } = runtime.evaluateCushionHeight(points, evidence, "2026-12-05", true);
+        return { construction: "soil_cushion", constructionCategory: "soil_cushion", constructionLabel: "Грунтовая подушка",
+          constructionType: "Элемент", evaluationSchemaVersion: 2, measurementSchemaVersion: 2, coordinateUnit: "m",
+          acceptanceCriteria: criteria, cushionSurvey: survey, createdAt: 1796428800000, surveyMode: "cushion-height",
+          status: survey.status, repeatOf, summaryText: "Синтетический контроль отметок" };
+      };
+      const journal = id => ({ id: `soil-cushion-${id}`, entry: { sourceId: id, projectId, module: "Геодезия" } });
+      const original = record(design);
+      loseAcknowledgement = true;
+      await assert.rejects(geo.saveNode(projectId, "original", original, journal("original")), { code: "unavailable" });
+      await geo.saveNode(projectId, "original", original, journal("original"));
+      const repeated = record(design.map(point => ({ ...point, actual: 10 })), "original");
+      await geo.saveNode(projectId, "repeat", repeated, journal("repeat"));
+      const nodes = await geo.loadNodes(projectId);
+      assert.equal(nodes.size, 2);
+      assert.deepEqual(nodes.get("original").cushionSurvey, original.cushionSurvey);
+      assert.equal(nodes.get("repeat").repeatOf, "original");
+      assert.equal(nodes.get("repeat").status, "pending");
+      const projection = await runtime.getProjectCollectionSnapshot(projectId, "inspections");
+      assert.equal(projection.size, 2);
+      assert.equal(projection.docs.find(doc => doc.data().sourceId === "original").data().checkStatus, "exceeded");
+      const project = (await runtime.getProjectDocSnapshot(projectId)).data();
+      assert.equal(project.analyticsCurrent.exceededCount, 1);
     });
     await t.test("a stale snapshot cannot clear the marker of a newer save", async () => {
       let entered, release;

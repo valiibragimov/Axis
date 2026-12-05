@@ -141,7 +141,8 @@ const PROFILE_TO_LEGACY_TYPE: Readonly<Record<ConstructionBehaviorProfile, strin
 });
 
 const ALL_CONSTRUCTION_CATEGORIES: readonly ConstructionCategoryOption[] = Object.freeze([
-  { key: "earthworks", label: "Земляные работы", visible: true },
+  { key: "soil_cushion", label: "Грунтовая подушка", visible: true },
+  { key: "earthworks", label: "Земляные работы", visible: false },
   { key: "foundation", label: "Фундамент", visible: true },
   { key: "vertical_load_bearing", label: "Вертикальные несущие элементы", visible: true },
   { key: "horizontal_load_bearing", label: "Горизонтальные несущие элементы", visible: true },
@@ -347,7 +348,16 @@ const unsupportedBehavior = (
 
 const ALL_CONSTRUCTION_OPTIONS: readonly ConstructionOption[] = Object.freeze([
   {
-    key: "excavation", label: "Котлован (зем. работы)", aliases: ["Котлован"], categoryKey: "earthworks", legacyType: "Элемент", visible: true,
+    key: "soil_cushion", label: "Грунтовая подушка", categoryKey: "soil_cushion", legacyType: "Элемент", visible: false,
+    modules: {
+      geo: plateBehavior({ floorVisible: false, floorRequired: false, locationMode: "none", showOpeningPoints: false }),
+      geometry: unsupportedBehavior(), reinforcement: unsupportedBehavior(), strength: unsupportedBehavior(),
+      bim: unsupportedBehavior(), autofill: unsupportedBehavior(),
+      journal: plateBehavior({ floorVisible: false }), display: plateBehavior({ floorVisible: false })
+    }
+  },
+  {
+    key: "excavation", label: "Котлован (зем. работы)", aliases: ["Котлован"], categoryKey: "earthworks", legacyType: "Элемент", visible: false,
     modules: {
       geo: plateBehavior({ floorVisible: false, floorRequired: false, locationMode: "none", geodesyHeightOnly: true, showOpeningPoints: false }),
       geometry: plateBehavior({ floorVisible: false, floorRequired: false, locationMode: "none", showPlateFlatness: false, showOpeningSizes: false, showNote: true }), reinforcement: unsupportedBehavior(),
