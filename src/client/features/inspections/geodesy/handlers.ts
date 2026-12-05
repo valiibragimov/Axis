@@ -1,3 +1,4 @@
+import { cushionSectionResult, presentCushionResult } from "../soil-cushion/form.js";
 import { sameCushionSurveyArea } from "../soil-cushion/evaluation.js";
 import type { LinkedJournalWrite } from "../../../types/module-records.js";
 import { inspectionLimitLabel } from "../limit-label.js";
@@ -163,8 +164,9 @@ export function bindGeodesyHandlers({
       data.dataStatus === "checked" ? "assessment_no_applicable_limit" : "engineering_incomplete");
     if (data.status === "bad" && data.dataStatus !== "checked") geoResult.append(` — ${t("engineering_incomplete")}`);
     if (data.cushionSurvey) {
-      geoResult.textContent = data.summaryText || "";
-      data.lastMsg = geoResult.innerHTML;
+      geoResult.textContent = "";
+      presentCushionResult(data.cushionSurvey);
+      data.lastMsg = cushionSectionResult(data.cushionSurvey);
       return;
     }
     if (data.surveyMode && data.surveyMode !== "binding") {
@@ -227,7 +229,8 @@ export function bindGeodesyHandlers({
       const mode = getInspectionMode("geo");
       const sameLocation = !draft.cushionSurvey || (previous?.cushionSurvey &&
         sameCushionSurveyArea(previous.cushionSurvey, draft.cushionSurvey));
-      const editing = mode === "edit" && previous?.surveyMode === scope && loaded && sameLocation;
+      const historicPlan = previous?.cushionSurvey?.kind === "plan" && previous.cushionSurvey.basis;
+      const editing = mode === "edit" && previous?.surveyMode === scope && loaded && sameLocation && !historicPlan;
       const origin = inspectionOrigin("geo", editing ? previous : undefined);
       if (draft.cushionSurvey && origin.repeatOf) {
         const original = nodes.get(origin.repeatOf)?.cushionSurvey;

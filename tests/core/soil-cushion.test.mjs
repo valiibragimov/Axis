@@ -13,11 +13,6 @@ const numbers = ["1", "2", "3", "4"];
 const ids = api.cushionIntersections(range, letters, numbers);
 const points = ids.map((id, i) => ({ id, project: { x: 100 + 10 * i, y: 200 + 20 * i },
   actual: { x: 100.003 + 10 * i, y: 199.996 + 20 * i } }));
-const makeBasis = criteria => ({
-  version: 1, range, verification: "Approved as-built survey and ППГР", minimumCount: 4, validFrom: "2025-01-27", validTo: null, system: "Site grid",
-  reference: "Approved drawing, rev B, §4", points: points.map(({ id, project }) => ({ id, project, criteria }))
-});
-
 test("increasing letter and numeric ranges form four stable intersections", () => {
   assert.deepEqual(ids, ["1/А", "1/В", "4/А", "4/В"]);
   for (const invalid of [["А", "А", "1", "4"], ["В", "А", "1", "4"], ["А", "В", "4", "1"], ["А", "В", "1", "1"], ["А", "", "1", "4"]]) {
@@ -25,42 +20,28 @@ test("increasing letter and numeric ranges form four stable intersections", () =
   }
 });
 
-test("independent X/Y, radial and rotated axis criteria preserve metric and sign", () => {
-  const basis = api.projectCushionPlan([makeBasis([
-    { metric: "X", min: -3, max: 3 }, { metric: "Y", min: -4, max: 4 }, { metric: "S", min: 0, max: 5 },
-    { metric: "axis-offset", min: -5, max: 5, axis: { start: { x: 10, y: 20 }, end: { x: 14, y: 23 } } }
-  ])], range, ids);
-  const survey = api.evaluateCushionPlan(range, ids, points, basis, true);
-  assert.equal(survey.status, "ok");
+test("plan deviations preserve sign and radius without assigning a normative verdict", () => {
+  const date = "2026-12-05";
+  const { survey, criteria, full } = api.evaluateCushionPlan(range, ids, points, date);
+  assert.equal(full, true);
+  assert.equal(survey.status, "pending");
+  assert.equal(criteria.effectiveOn, date);
+  assert.equal(criteria.confirmed, false);
+  assert.deepEqual(criteria.limits, {});
   const [point] = survey.points;
-  assert.ok(Math.abs(point.dx - 3) < 1e-9);
-  assert.ok(Math.abs(point.dy + 4) < 1e-9);
-  assert.ok(Math.abs(point.distance - 5) < 1e-9);
-  assert.ok(Math.abs(point.checks[3].delta + 5) < 1e-9);
-  const changed = [{ ...points[0], actual: { ...points[0].actual, y: 199.9959 } }, ...points.slice(1)];
-  assert.equal(api.evaluateCushionPlan(range, ids, changed, basis, true).status, "bad");
+  assert.deepEqual([point.dx, point.dy, point.distance], [3, -4, 5]);
+  assert.deepEqual(point.checks, []);
   const zeros = points.map(reading => ({ ...reading, actual: reading.project }));
-  assert.equal(api.evaluateCushionPlan(range, ids, zeros, basis, true).points[0].distance, 0);
-  const axis = { start: { x: 90, y: 198 }, end: { x: 110, y: 198 } };
-  const axisDistance = makeBasis([{ metric: "axis", min: 0, max: 4, axis }]);
-  assert.equal(api.evaluateCushionPlan(range, ids, points, axisDistance, true).points[0].status, "bad");
-  const axisOffset = makeBasis([{ metric: "axis-offset", min: -4, max: 4, axis }]);
-  assert.equal(api.evaluateCushionPlan(range, ids, points, axisOffset, true).points[0].status, "ok");
+  assert.equal(api.evaluateCushionPlan(range, ids, zeros, date).survey.points[0].distance, 0);
+  assert.equal(api.evaluateCushionPlan(range, ids, zeros, date).survey.status, "pending");
 });
 
-test("missing, ambiguous or mismatched project criteria and incomplete plan volumes stay pending", () => {
-  const basis = makeBasis([{ metric: "S", min: 0, max: 5 }]);
-  assert.equal(api.projectCushionPlan([basis, basis], range, ids), null);
-  assert.equal(api.projectCushionPlan([{ ...basis, points: [] }], range, ids), null);
-  assert.equal(api.projectCushionPlan([makeBasis([{ metric: "S", min: -1, max: 5 }])], range, ids), null);
-  assert.equal(api.evaluateCushionPlan(range, ids, points, null, true).status, "pending");
-  assert.equal(api.evaluateCushionPlan(range, ids, points, { ...basis, minimumCount: 5 }, true).status, "pending");
-  assert.equal(api.evaluateCushionPlan(range, ids, points, { ...basis, verification: "" }, true).status, "pending");
-  const mismatched = [{ ...points[0], project: { ...points[0].project, x: 99 } }, ...points.slice(1)];
-  assert.equal(api.evaluateCushionPlan(range, ids, mismatched, basis, true).points[0].status, "pending");
-  const duplicate = [...points.slice(0, 3), { ...points[3], actual: points[0].actual }];
-  assert.equal(api.evaluateCushionPlan(range, ids, duplicate, makeBasis([]), true).status, "pending");
-  assert.equal(api.evaluateCushionPlan(range, ids, points, basis, false).status, "pending");
+test("incomplete or duplicated plan readings cannot be saved", () => {
+  const evaluate = (readings, labels = ids) => api.evaluateCushionPlan(range, labels, readings, "2026-12-05");
+  assert.equal(evaluate(points.slice(0, 3)).full, false);
+  assert.equal(evaluate([...points.slice(0, 3), points[0]]).full, false);
+  assert.equal(evaluate([...points.slice(0, 3), { ...points[3], actual: points[0].actual }]).full, false);
+  assert.equal(evaluate(points, []).full, false);
 });
 
 test("height limits are inclusive, area coverage and accuracy are independent, and exceedances never average out", () => {

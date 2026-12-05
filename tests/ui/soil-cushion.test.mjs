@@ -4,10 +4,9 @@ import { openSection, startApp } from "./helpers/production-app.mjs";
 
 const range = ["А", "В", "1", "4"];
 const ids = ["1/А", "1/В", "4/А", "4/В"];
-const design = ids.map((id, i) => ({ id, project: { x: 100 + 10 * i, y: 200 + 20 * i },
-  criteria: [{ metric: "X", min: -3, max: 3 }, { metric: "Y", min: -4, max: 4 }] }));
+const design = ids.map((id, i) => ({ id, project: { x: 100 + 10 * i, y: 200 + 20 * i } }));
 
-test("soil cushion plan checks import project criteria, bind readings to the range, and survive reopening", { timeout: 90000 }, async () => {
+test("soil cushion plan preserves readings and omits acceptance when no numerical standard applies", { timeout: 90000 }, async () => {
   const app = await startApp();
   const { page } = app;
   try {
@@ -19,10 +18,10 @@ test("soil cushion plan checks import project criteria, bind readings to the ran
     assert.equal(await page.locator("[data-normative-date]").count(), 0);
     const axes = page.locator("[data-cushion-axis]");
     for (const [i, value] of ["В", "А", "1", "4"].entries()) await axes.nth(i).selectOption(value);
-    const rows = page.locator("#geoCushionPlanRows fieldset");
+    const rows = page.locator("#geoCushionPlanRows [data-point]");
     assert.equal(await rows.count(), 0);
     for (const [i, value] of range.entries()) await axes.nth(i).selectOption(value);
-    assert.deepEqual(await rows.locator("legend").allTextContents(), ids);
+    assert.deepEqual(await rows.locator("h4").allTextContents(), ids);
     const populate = async () => {
       for (const [i, { project }] of design.entries()) {
         for (const [name, value] of Object.entries({ projectX: project.x, projectY: project.y, actualX: project.x + 0.003, actualY: project.y - 0.004 })) {
@@ -31,41 +30,38 @@ test("soil cushion plan checks import project criteria, bind readings to the ran
       }
     };
     await populate();
-    assert.match(await rows.first().innerText(), /ΔX \+3\.00 мм.*ΔY -4\.00 мм.*ΔS 5\.00 мм/u);
-    assert.match(await page.locator("#geoCushionPreview").innerText(), /Недостаточно данных/u);
+    assert.deepEqual(await rows.first().locator("dt").allTextContents(), ["ΔX", "ΔY", "ΔS"]);
+    assert.deepEqual(await rows.first().locator("dd").allTextContents(), ["+3.00 мм", "-4.00 мм", "5.00 мм"]);
+    assert.match(await page.locator("#geoCushionPreview").innerText(), /Численный допуск нормативными документами не установлен/u);
     await axes.nth(1).selectOption("Г");
     assert.equal(await rows.first().locator('[name="actualX"]').inputValue(), "");
     await axes.nth(1).selectOption("В");
     assert.equal(await rows.last().locator('[name="projectY"]').inputValue(), "");
     await populate();
 
-    await page.getByText("Проектные критерии РД", { exact: true }).click();
-    page.once("dialog", dialog => { void dialog.accept(); });
-    const data = [{ version: 1, range, system: "Site grid", reference: "РД A-10, rev B, §4", verification: "Approved scheme, ППГР", minimumCount: 4, validFrom: "2025-01-27", validTo: null, points: design }];
-    await page.locator("#geoCushionUpload").setInputFiles({ name: "criteria.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
-    await page.getByText("Проектные критерии загружены.", { exact: true }).waitFor();
-    assert.match(await page.locator("#geoCushionPreview").innerText(), /Соответствует/u);
+    assert.equal(await page.getByText("Проектные критерии РД", { exact: true }).count(), 0);
     await page.locator("#btnGeo").click();
     await page.locator('#geo[data-inspection-mode="saved"]').waitFor();
     const [saved] = await app.records("geoNodes");
     assert.equal(saved.construction, "soil_cushion");
-    assert.equal(saved.status, "ok");
+    assert.equal(saved.status, "pending");
     assert.equal(saved.acceptanceCriteria.effectiveOn.length, 10);
     assert.deepEqual(saved.cushionSurvey.points.map(point => point.id), ids);
-    assert.equal(saved.cushionSurvey.basis.reference, data[0].reference);
+    assert.equal(saved.cushionSurvey.basis, null);
     assert.equal(saved.bimElementId ?? null, null);
-    assert.equal((await app.records("inspections")).find(row => row.sourceId === saved.id).checkStatus, "ok");
+    assert.equal((await app.records("inspections")).find(row => row.sourceId === saved.id).checkStatus, "pending");
 
     await page.reload();
     await openSection(page, "geo");
     await page.locator("#geo [data-step='1'] .node-open-button").first().click();
     assert.equal(await rows.first().locator('[name="projectX"]').inputValue(), "100");
-    assert.match(await page.locator("#geoCushionPlanBasis").innerText(), /РД A-10/u);
+    assert.match(await page.locator("#geoCushionPreview").innerText(), /ГОСТ Р 58945-2020/u);
     await page.evaluate(async () => (await import("/dist/shared/i18n/index.js")).setWorkspaceLanguage("en"));
     assert.equal(await page.locator('#constructionCategory option[value="soil_cushion"]').innerText(), "Soil cushion");
     assert.match(await page.locator("#geoCushionPreview").innerText(), /Area assessment/u);
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(await page.locator("#geoCushionPlanRows").evaluate(list => list.scrollHeight > list.clientHeight), true);
     assert.deepEqual(app.errors, []);
   } finally { await app.close(); }
 });
@@ -77,8 +73,8 @@ test("soil cushion elevations preserve individual verdicts and repeat measuremen
     await openSection(page, "geo");
     await page.locator("#constructionCategory").selectOption("soil_cushion");
     await page.locator("#geoSurveyMode").selectOption("cushion-height");
-    const rows = page.locator("#geoCushionHeightRows fieldset");
-    assert.deepEqual(await rows.locator("legend").allTextContents(), ["H1", "H2"]);
+    const rows = page.locator("#geoCushionHeightRows [data-point]");
+    assert.deepEqual(await rows.locator("h4").allTextContents(), ["H1", "H2"]);
     const fill = async (index, actual) => {
       const row = rows.nth(index);
       await row.locator('[name="projectH"]').fill("100");
@@ -87,8 +83,10 @@ test("soil cushion elevations preserve individual verdicts and repeat measuremen
     };
     await fill(0, "100,05");
     await fill(1, "99.949");
-    assert.match(await rows.first().innerText(), /ΔH \+50\.00 мм.*Соответствует/u);
-    assert.match(await rows.last().innerText(), /ΔH -51\.00 мм.*Не соответствует/u);
+    assert.equal(await rows.first().locator("dd").innerText(), "+50.00 мм");
+    assert.equal(await rows.first().locator(".tag.ok").innerText(), "Соответствует");
+    assert.equal(await rows.last().locator("dd").innerText(), "-51.00 мм");
+    assert.equal(await rows.last().locator(".tag.bad").innerText(), "Не соответствует");
     await page.locator("#btnGeo").click();
     await page.locator('#geo[data-inspection-mode="saved"]').waitFor();
     const [original] = await app.records("geoNodes");

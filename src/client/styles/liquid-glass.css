@@ -269,8 +269,44 @@
   #geo:is([data-survey-mode="cushion-plan"], [data-survey-mode="cushion-height"]) #geoLegacyFields,
   #constructionFieldShell[hidden],
   #geo[data-survey-mode^="cushion-"] [data-acceptance] { display: none; }
-  #geoCushion [data-point] { margin-block: 0.75rem; min-inline-size: 0; }
-  #geoCushion :is(label, p) { min-width: 0; overflow-wrap: anywhere; }
+  .cushion-points {
+    display: grid;
+    gap: 8px;
+    max-block-size: clamp(8rem, 38dvh, 23rem);
+    margin-block: 8px;
+    padding: 2px 6px 2px 2px;
+    overflow: hidden auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+  .cushion-points[hidden], .cushion-point-result[hidden] { display: none; }
+  #geoCushion .cushion-point {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 10px 12px;
+    border: 0;
+    background: var(--surface-hover);
+    box-shadow: none;
+  }
+  .cushion-point > .card-title { margin: 0 0 6px; }
+  .cushion-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 10px;
+  }
+  .cushion-axis-range { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
+  .cushion-fields label { min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
+  .cushion-fields :is(input:not([type="checkbox"]), select) { inline-size: 100%; min-inline-size: 0; margin-block: 3px 0; }
+  .cushion-point-result { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-block-start: 8px; }
+  .cushion-deviations { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 0; flex: 1 1 100%; }
+  .cushion-deviations dt { color: var(--text-muted); font-size: 12px; }
+  .cushion-deviations dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .cushion-conclusion, .cushion-point-result small { overflow-wrap: anywhere; }
+  .cushion-point > [data-remove] { margin-block-start: 8px; }
+  @media (max-width: 768px) {
+    .cushion-points { max-block-size: clamp(8rem, 32dvh, 18rem); }
+    .cushion-axis-range { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   #geoSurvey label { min-width: 0; }
   #geoAxisDesign, #geoSurveyPreview { overflow-wrap: anywhere; }
   [data-site-control] label, [data-acceptance] label { min-width: 0; }
