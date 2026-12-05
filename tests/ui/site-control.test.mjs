@@ -2,14 +2,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { startApp, openSection } from "./helpers/production-app.mjs";
 
-test("earthwork points persist with frozen rules, reopen, and remain pending without acceptance", { timeout: 90000 }, async () => {
+test("historical excavation points reopen, persist with frozen rules, and remain pending without acceptance", { timeout: 90000 }, async () => {
   const app = await startApp();
   try {
     const { page } = app;
+    const context = { earthStage: "final", soil: "ordinary", location: "foundation" };
+    const criteriaSnapshot = await page.evaluate(async context => {
+      const { automaticCriteria } = await import("/dist/features/inspections/automatic-rules.js");
+      return automaticCriteria("geometry", "excavation", context, "2026-11-14");
+    }, context);
+    await app.seed("projects/project-main/geomChecks/historical-excavation", {
+      projectId: "project-main", ownerUid: app.uid, createdBy: app.uid, evaluationSchemaVersion: 2,
+      construction: "excavation", constructionCategory: "earthworks", constructionLabel: "Котлован (зем. работы)",
+      constructionType: "Элемент", location: "А/1", createdAt: Date.now(), status: "incomplete", acceptanceCriteria: criteriaSnapshot
+    });
+    await page.reload();
     await openSection(page, "geometry");
-    await page.locator("#constructionCategory").selectOption("earthworks");
-    await page.locator("#constructionType").selectOption("excavation");
-    await openSection(page, "geometry");
+    assert.equal(await page.locator('#constructionCategory option[value="earthworks"]').count(), 0);
+    await page.locator("#geomChecksList .node").filter({ hasText: "Котлован" }).locator(".node-open-button").click();
     const criteria = page.locator("#geometry [data-acceptance]");
     for (const [key, value] of Object.entries({ earthStage: "final", soil: "ordinary", location: "foundation" })) {
       await criteria.locator(`[data-condition="${key}"]`).selectOption(value);

@@ -1,7 +1,9 @@
 import { readAcceptanceCriteria } from "../../../app/ui/acceptance-criteria.js";
 import { measurementNumber } from "../acceptance.js";
 import { inspectionLimitLabel } from "../limit-label.js";
-import { loadAxisCatalog, saveAxisIntersection } from "./axis-catalog.js";
+import { localInspectionDate } from "../normative-rules.js";
+import { mountCushionSurvey, readCushionSurvey, refreshCushionMode, resetCushionProject, restoreCushionSurvey } from "../soil-cushion/form.js";
+import { loadAxisCatalog, loadProjectCushionPlans, saveAxisIntersection, saveProjectCushionPlans } from "./axis-catalog.js";
 import { axisObservationText, evaluateAxisIntersection, type AxisIntersection } from "./axis-evaluation.js";
 import { evaluateGeoNode, getConfirmedGeoTolerance } from "./evaluation.js";
 import type { GeodesyNodeRecord } from "./types.js";
@@ -19,6 +21,7 @@ let catalogProject: string | null = null;
 let catalogGeneration = 0;
 
 export function resetSurveyProject() {
+  resetCushionProject();
   ++catalogGeneration;
   catalogProject = null;
   catalog = [];
@@ -36,8 +39,15 @@ export function refreshSurveyMode(category: string) {
   const root = section();
   if (!select || !root) return;
   const foundation = category === "foundation";
-  const binding = select.querySelector<HTMLOptionElement>('option[value="binding"]');
-  if (binding) binding.disabled = category === "earthworks";
+  const cushion = category === "soil_cushion";
+  for (const option of select.options) {
+    if (option.value === "legacy") continue;
+    const cushionOption = option.value.startsWith("cushion-");
+    option.hidden = cushionOption !== cushion;
+    option.disabled = option.hidden || (option.value === "binding" && category === "earthworks");
+  }
+  if (cushion && !select.value.startsWith("cushion-")) select.value = "cushion-plan";
+  if (!cushion && select.value.startsWith("cushion-")) select.value = "binding";
   if (select.value === "binding" && category === "earthworks") select.value = "height";
   const next = select.value === "binding" && foundation ? "foundation" : select.value;
   if (root.dataset.surveyMode !== next) {
@@ -49,6 +59,7 @@ export function refreshSurveyMode(category: string) {
 export function restoreSurveyMode(record?: GeodesyNodeRecord) {
   const select = mode();
   if (!select) return;
+  restoreCushionSurvey(record);
   restoredPoint = record?.axisObservation?.point ?? null;
   select.value = record?.surveyMode === "foundation" ? "binding" : record?.surveyMode ?? (record ? "legacy" : "binding");
   field("label").value = record?.axisObservation ? "" : record?.pointLabel ?? "";
@@ -63,6 +74,7 @@ export function restoreSurveyMode(record?: GeodesyNodeRecord) {
 export function mountSurveyMode(getProject: () => string | null, getCategory: () => string, report: (message: string) => void) {
   const select = mode();
   if (!select) return;
+  mountCushionSurvey(getProject, loadProjectCushionPlans, saveProjectCushionPlans);
   const pointSelect = document.querySelector<HTMLSelectElement>("#geoAxisIntersection")!;
   const editor = document.querySelector<HTMLFormElement>("#geoAxisCatalog")!;
   const card = document.getElementById("geoAxisDesign")!;
@@ -71,7 +83,9 @@ export function mountSurveyMode(getProject: () => string | null, getCategory: ()
 
   const render = () => {
     refreshSurveyMode(getCategory());
+    refreshCushionMode();
     const scope = section()?.dataset.surveyMode;
+    if (scope?.startsWith("cushion-")) return;
     const point = restoredPoint ?? (catalogProject === getProject() ? catalog.find(item => item.id === pointSelect.value) : null);
     card.textContent = point ? `${point.label} · X ${point.x} · Y ${point.y} ${point.unit === "m" ? "м" : "мм"} · ${point.system} · ${point.source}` : "";
     document.querySelector<HTMLElement>("#geoSurveyActual1Label")!.textContent = scope === "axis" ? "Факт X" : scope === "height" ? "Факт H, м" : "Факт · от первой оси, м";
@@ -152,6 +166,7 @@ export function mountSurveyMode(getProject: () => string | null, getCategory: ()
 
 export function readSurveyMode(projectId: string | null): GeodesyNodeRecord | null {
   const scope = section()?.dataset.surveyMode;
+  if (scope?.startsWith("cushion-")) return readCushionSurvey();
   if (scope === "axis") {
     const selected = document.querySelector<HTMLSelectElement>("#geoAxisIntersection")?.value;
     const point = restoredPoint ?? (catalogProject === projectId ? catalog.find(item => item.id === selected) : null);
@@ -161,7 +176,7 @@ export function readSurveyMode(projectId: string | null): GeodesyNodeRecord | nu
     return {
       surveyMode: "axis", axisObservation: observation, pointLabel: `Оси · ${point.label} · ${point.system}`,
       status, dataStatus: "checked", summaryText: axisObservationText(observation),
-      acceptanceCriteria: { confirmed: !!point.criterion, reference: point.criterion?.reference || "", limits: {} }
+      acceptanceCriteria: { confirmed: !!point.criterion, reference: point.criterion?.reference || "", limits: {}, effectiveOn: localInspectionDate() }
     };
   }
   if (scope !== "height" && scope !== "foundation") return null;

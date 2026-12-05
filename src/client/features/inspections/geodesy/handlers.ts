@@ -1,7 +1,8 @@
+import { sameCushionSurveyArea } from "../soil-cushion/evaluation.js";
 import type { LinkedJournalWrite } from "../../../types/module-records.js";
 import { inspectionLimitLabel } from "../limit-label.js";
 import { readSurveyMode, restoreSurveyMode } from "./survey-mode.js";
-import { inspectionOrigin, markInspectionMode, startNewInspection, serializeInspectionSave } from "../inspection-form.js";
+import { getInspectionMode, inspectionOrigin, markInspectionMode, startNewInspection, serializeInspectionSave } from "../inspection-form.js";
 import { isNormativeBearingLevel } from "../normative-rules.js";
 import { t } from "../../../shared/i18n/index.js";
 import {
@@ -161,6 +162,11 @@ export function bindGeodesyHandlers({
     geoResult.textContent = t(data.status === "ok" ? "engineering_conforms" : data.status === "bad" ? "engineering_nonconforms" :
       data.dataStatus === "checked" ? "assessment_no_applicable_limit" : "engineering_incomplete");
     if (data.status === "bad" && data.dataStatus !== "checked") geoResult.append(` — ${t("engineering_incomplete")}`);
+    if (data.cushionSurvey) {
+      geoResult.textContent = data.summaryText || "";
+      data.lastMsg = geoResult.innerHTML;
+      return;
+    }
     if (data.surveyMode && data.surveyMode !== "binding") {
       geoResult.append(document.createTextNode(` · ${data.summaryText || ""}`));
       data.lastMsg = geoResult.innerHTML;
@@ -189,6 +195,7 @@ export function bindGeodesyHandlers({
     data.lastMsg = geoResult.innerHTML;
   }
 
+  let pendingCushion: { identity: string; key: string; createdAt: number } | null = null;
   let pendingNode: { key: string; projectId: string | null; construction: string; heightOnly: boolean } | null = null;
 
   function editableNodeKey(key: string | null | undefined, heightOnly: boolean) {
@@ -204,19 +211,40 @@ export function bindGeodesyHandlers({
     const projectId = getCurrentProjectId();
     if (!validateProject(projectId)) return;
     const scope = document.getElementById("geo")?.dataset.surveyMode;
-    if (scope === "axis" || scope === "height" || scope === "foundation") {
+    if (getCurrentConstructionKey() === "excavation" && !["edit", "repeat"].includes(getInspectionMode("geo") ?? "")) {
+      showNotification(t("cushion_excavation_historical"), "warning");
+      return;
+    }
+    const cushion = scope === "cushion-plan" || scope === "cushion-height";
+    if (cushion || scope === "axis" || scope === "height" || scope === "foundation") {
       const draft = readSurveyMode(projectId);
       if (!draft) {
-        showNotification(scope === "axis" ? "Выберите пересечение и введите фактические координаты со ссылкой на замер." : "Укажите точку, проектные и фактические измерения.", "warning");
+        showNotification(cushion ? t("cushion_invalid") : scope === "axis" ? "Выберите пересечение и введите фактические координаты со ссылкой на замер." : "Укажите точку, проектные и фактические измерения.", "warning");
         return;
       }
       const loaded = geoResult.dataset.loadedKey;
       const previous = loaded ? nodes.get(loaded) : undefined;
-      const key = previous?.surveyMode === scope && loaded ? loaded : crypto.randomUUID();
+      const mode = getInspectionMode("geo");
+      const sameLocation = !draft.cushionSurvey || (previous?.cushionSurvey &&
+        sameCushionSurveyArea(previous.cushionSurvey, draft.cushionSurvey));
+      const editing = mode === "edit" && previous?.surveyMode === scope && loaded && sameLocation;
+      const origin = inspectionOrigin("geo", editing ? previous : undefined);
+      if (draft.cushionSurvey && origin.repeatOf) {
+        const original = nodes.get(origin.repeatOf)?.cushionSurvey;
+        if (!original || !sameCushionSurveyArea(original, draft.cushionSurvey)) {
+          showNotification(t("cushion_repeat_area"), "warning");
+          return;
+        }
+      }
+      const identity = JSON.stringify([projectId, scope, mode, draft.pointLabel, origin.repeatOf, loaded]);
+      if (cushion && pendingCushion?.identity !== identity) {
+        pendingCushion = { identity, key: crypto.randomUUID(), createdAt: Date.now() };
+      }
+      const key = editing ? loaded : cushion && pendingCushion ? pendingCushion.key : crypto.randomUUID();
       const record: GeodesyNodeRecord = {
-        ...buildCurrentConstructionPayload(), ...(scope === "axis" ? {} : bim.collectNodeData()), ...draft,
-        ...inspectionOrigin("geo", nodes.get(key)),
-        createdAt: nodes.get(key)?.createdAt || Date.now(),
+        ...buildCurrentConstructionPayload(), ...(scope === "axis" || cushion ? {} : bim.collectNodeData()), ...draft,
+        ...origin,
+        createdAt: nodes.get(key)?.createdAt || (cushion ? pendingCushion?.createdAt : null) || Date.now(),
         evaluationSchemaVersion: 2, measurementSchemaVersion: 2, coordinateUnit: "m", deviationUnit: "mm",
         location: draft.pointLabel ?? null
       };
@@ -230,6 +258,7 @@ export function bindGeodesyHandlers({
           construction: String(record.construction || getCurrentConstructionKey())
         });
         if (!journalId || getCurrentProjectId() !== projectId) return;
+        if (cushion) pendingCushion = null;
         presentSavedNode(record);
         nodes.set(key, record);
         saveNodes();
@@ -941,6 +970,7 @@ export function bindGeodesyHandlers({
   function clearForm() {
     restoreSurveyMode();
     pendingNode = null;
+    pendingCushion = null;
     delete geoResult.dataset.legacyUnits;
     delete geoResult.dataset.loadedKey;
     restoreAcceptanceCriteria(document.getElementById("geo"));

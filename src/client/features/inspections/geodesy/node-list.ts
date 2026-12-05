@@ -1,3 +1,4 @@
+import { t } from "../../../shared/i18n/index.js";
 import { setInspectionHistoryMetadata } from "../inspection-form.js";
 import {
   getConstructionModuleBehavior,
@@ -16,6 +17,7 @@ function formatNodeValue(value, unit = "") {
 
 interface GeoNodeRecord extends Record<string, unknown> {
   type?: string;
+  cushionSurvey?: import("../soil-cushion/evaluation.js").CushionSurvey;
   constructionType?: string;
   construction?: string;
   floor?: string;
@@ -387,6 +389,27 @@ export function renderGeoNodesList({
     }
 
     const safeNodeDisplay = formatGeoNodeDisplay(n, k, safeValue);
+    if (n.cushionSurvey) {
+      const row = document.createElement("div");
+      row.className = "node node-enhanced";
+      const cls = n.status === "ok" ? "ok" : n.status === "bad" ? "bad" : "";
+      const status = n.status === "ok" ? "engineering_conforms" : n.status === "bad" ? "engineering_nonconforms" : "cushion_pending";
+      row.innerHTML = `
+        <div class="node-content">
+          <div class="node-header">
+            <div class="node-title">${safeNodeDisplay}</div>
+            <div class="node-header-controls">
+              <span class="tag ${cls}" data-i18n="${status}">${safeValue(t(status))}</span>
+              ${buildNodeDeleteIconButton("Удалить узел", safeValue)}
+            </div>
+          </div>
+          <div class="node-data">${n.cushionSurvey.points.length} <span data-i18n="cushion_measurements">${t("cushion_measurements")}</span></div>
+        </div>`;
+      setupNodeCardInteractions(row, { onOpen: () => loadNode(k), onDelete: button => onDeleteNode?.(k, n, button) });
+      setInspectionHistoryMetadata(row, n, n.status, "geo");
+      listElement.appendChild(row);
+      return;
+    }
     const coordinateUnit = n.coordinateUnit === "m" ? "м" : "";
     const evaluation = evaluateGeoNode({
       measurementScope: n.measurementScope,

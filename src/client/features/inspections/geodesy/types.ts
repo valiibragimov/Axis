@@ -155,7 +155,8 @@ export interface GeodesyBimApi {
 export interface GeodesyNodeRecord
   extends GeodesyBimNodeData, Record<string, unknown> {
   repeatOf?: string | null;
-  surveyMode?: "axis" | "height" | "foundation" | "binding";
+  surveyMode?: "axis" | "height" | "foundation" | "binding" | "cushion-plan" | "cushion-height";
+  cushionSurvey?: import("../soil-cushion/evaluation.js").CushionSurvey;
   axisObservation?: import("./axis-evaluation.js").AxisObservation;
   bindingOffsets?: { project1: number; actual1: number; project2: number | null; actual2: number | null };
   measurementScope?: "height" | "coordinates" | "plan";

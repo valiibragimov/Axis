@@ -140,13 +140,48 @@
             <span data-mode="saved" data-i18n="inspection_saved_hint">Следующее сохранение создаст отдельную запись. Для правки откройте запись из истории.</span>
           </div>
         <h3 class="inspection-form-title" data-i18n="inspection_measurements">Измерения</h3>
-            <label for="geoSurveyMode">Вид геодезического контроля</label>
+            <label for="geoSurveyMode" data-i18n="cushion_survey_type">Вид геодезического контроля</label>
             <select id="geoSurveyMode" class="ui-select">
               <option value="binding">Привязка конструкции к осям</option>
               <option value="axis">Разбивочные оси · пересечение</option>
               <option value="height">Высотный контроль H</option>
+              <option value="cushion-plan" hidden data-i18n="cushion_plan">Плановая привязка (X, Y)</option>
+              <option value="cushion-height" hidden data-i18n="cushion_height">Проверка высотных отметок (H)</option>
               <option value="legacy" hidden>Сохранённая форма</option>
             </select>
+            <div id="geoCushion" class="mt8" hidden>
+              <div id="geoCushionPlan" hidden>
+                <p class="caption" data-i18n="cushion_geometry_hint">Для каждого пересечения введите проектные и фактические координаты одной и той же вершины верхнего контура подушки в общей системе координат. Проектные координаты берите с учётом отступов от осей.</p>
+                <div class="grid-2">
+                  <label><span data-i18n="cushion_first_letter">Первая буквенная ось</span><select data-cushion-axis></select></label>
+                  <label><span data-i18n="cushion_last_letter">Последняя буквенная ось</span><select data-cushion-axis></select></label>
+                  <label><span data-i18n="cushion_first_number">Первая цифровая ось</span><select data-cushion-axis></select></label>
+                  <label><span data-i18n="cushion_last_number">Последняя цифровая ось</span><select data-cushion-axis></select></label>
+                </div>
+                <p id="geoCushionRangeHint" class="caption" data-i18n="cushion_range_hint">Выберите два возрастающих диапазона осей.</p>
+                <p id="geoCushionPlanBasis" class="caption"></p>
+                <details class="inspection-project-criteria">
+                  <summary data-i18n="cushion_project_criteria">Проектные критерии РД</summary>
+                  <label><span data-i18n="cushion_import_label">Загрузить утверждённые критерии РД (JSON)</span>
+                    <input type="file" id="geoCushionUpload" accept=".json,application/json">
+                  </label>
+                  <p id="geoCushionUploadResult" role="status" class="caption"></p>
+                </details>
+                <div id="geoCushionPlanRows"></div>
+              </div>
+              <div id="geoCushionHeight" hidden>
+                <p class="caption" data-i18n="cushion_height_hint">Измеряйте верх готовой подушки. Для приёмки участка нужны не менее 10 точек по углам, в центре, на пересечениях осей и в местах изменения отметок, с шагом не более 50 м.</p>
+                <div id="geoCushionHeightRows"></div>
+                <button id="btnAddCushionHeight" type="button" class="btn-secondary" data-i18n="cushion_add_height">Добавить точку</button>
+                <div class="grid-2 mt8">
+                  <label><span data-i18n="cushion_area">Обозначение участка по схеме</span><input name="surveyArea" maxlength="160"></label>
+                  <label><span data-i18n="cushion_evidence">Исполнительная схема / протокол съёмки</span><input name="surveyEvidence" data-side="actual" maxlength="240"></label>
+                  <label><span data-i18n="cushion_accuracy">Погрешность измерений по протоколу, мм</span><input name="accuracyMm" data-side="actual" inputmode="decimal" maxlength="32"></label>
+                  <label><input name="coverage" type="checkbox" data-side="actual"> <span data-i18n="cushion_coverage">По схеме подтверждены расположение, полнота и шаг измерений на участке</span></label>
+                </div>
+              </div>
+              <p id="geoCushionPreview" role="status" class="caption"></p>
+            </div>
             <div id="geoSurvey" class="mt8">
               <div id="geoSurveyCatalog">
                 <label for="geoAxisIntersection">Проектное пересечение</label>

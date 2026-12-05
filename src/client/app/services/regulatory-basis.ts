@@ -28,6 +28,11 @@ export function getRegulatoryBasisEntries(moduleKey, checkKind = "default", subt
   if (["foundation_slab", "strip_foundation", "pile_grillage"].includes(construction) && key === "geo") entries.push({
     document: "СП 45.13330.2017", clause: "разд. 12 — для свайных работ", tolerance: "Положение свай оценивается с учётом типа, диаметра и схемы расположения; требуется проверка применимости", url: "https://protect.gost.ru/sp/changesdetails/af748f79-c5de-443b-a10f-7542d35b9bce"
   });
+  if (construction === "soil_cushion" && key === "geo") entries.push({
+    document: "СП 45.13330.2017", clause: "табл. М.1, поз. 15г и табл. 6.3, поз. 5",
+    tolerance: "Отметки верха грунтовой подушки. Объём контроля по отсылке к таблице 6.3.",
+    url: "https://protect.gost.ru/sp/details/6b8a4ce8-2c63-46f8-8c16-6efec70cede8"
+  });
   return entries;
 }
 

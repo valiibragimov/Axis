@@ -315,6 +315,8 @@ export function createConstructionSelectionRuntime(
       ) || "pile";
 
     if (syncVisibleControls) {
+      const typeShell = type?.closest<HTMLElement>("#constructionFieldShell");
+      if (typeShell) typeShell.hidden = selection.key === "soil_cushion";
       fillConstructionCategorySelect(selection.categoryKey);
       fillConstructionTypeSelect(selection.categoryKey, selection.key);
       fillConstructionSubtypeSelect(selection.key, selection.subtypeKey);
@@ -352,7 +354,7 @@ export function createConstructionSelectionRuntime(
       return;
     }
 
-    syncConstructionSelectionState(initialConstructionValue, {
+    syncConstructionSelectionState(normalizeConstructionKey(initialConstructionValue) === "excavation" ? "soil_cushion" : initialConstructionValue, {
       syncVisibleControls: true
     });
 
@@ -366,6 +368,13 @@ export function createConstructionSelectionRuntime(
 
     category.addEventListener("change", (event) => {
       if (!allowChange(event)) return;
+      if (category.value === "soil_cushion") {
+        syncConstructionSelectionState("soil_cushion");
+        construction.dispatchEvent(new Event("change", { bubbles: true }));
+        return;
+      }
+      const typeShell = type.closest<HTMLElement>("#constructionFieldShell");
+      if (typeShell) typeShell.hidden = false;
       const hasSelection = fillConstructionTypeSelect(category.value, "");
       if (!hasSelection) return;
 

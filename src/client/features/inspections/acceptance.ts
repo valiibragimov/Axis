@@ -28,7 +28,9 @@ export interface AppliedRule {
   unit: string;
   reference: string;
   validFrom: string;
-  validTo: string;
+  validTo: string | null;
+  document?: string;
+  revision?: string;
   min: number | null;
   max: number | null;
   formula?: "section-v1" | "spacing-v1" | "hoops-v1" | "cover-v1";
@@ -41,6 +43,20 @@ export function measurementNumber(value: unknown): number | null {
   if (value == null || String(value).trim() === "") return null;
   const number = Number(String(value).trim().replace(",", "."));
   return Number.isFinite(number) ? number : null;
+}
+
+/** Subtract decimal readings before scaling, including at large geodetic coordinates. */
+export function measurementDeltaMm(project: number, actual: number) {
+  if (!Number.isFinite(project) || !Number.isFinite(actual)) return NaN;
+  const decimal = (value: number) => {
+    const [significand = "0", exponent = "0"] = String(value).split("e");
+    const [whole = "0", fraction = ""] = significand.split(".");
+    return { digits: BigInt(whole + fraction), exponent: Number(exponent) - fraction.length };
+  };
+  const p = decimal(project), a = decimal(actual);
+  const exponent = Math.min(p.exponent, a.exponent);
+  const diff = (a.digits * 10n ** BigInt(a.exponent - exponent)) - (p.digits * 10n ** BigInt(p.exponent - exponent));
+  return Number(`${diff}e${exponent + 3}`);
 }
 
 export function confirmedMeasurementLimit(criteria: AcceptanceCriteria | null | undefined, key: string) {
