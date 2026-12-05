@@ -309,6 +309,7 @@ function createEmptyModuleStatus() {
     total: 0,
     exceeded: 0,
     pending: 0,
+    measured: 0,
     lastCheck: null,
     openIssues: 0,
     resolvedIssues: 0,
@@ -484,7 +485,7 @@ async function getProjectCollectionDocs(projectId, collectionName) {
 
 function createSummaryAggregate() {
   return {
-    geo: { total: 0, exceeded: 0, pending: 0, lastCheckMs: null, ids: new Set() },
+    geo: { total: 0, exceeded: 0, pending: 0, measured: 0, lastCheckMs: null, ids: new Set() },
     reinforcement: { total: 0, exceeded: 0, pending: 0, lastCheckMs: null, ids: new Set() },
     geometry: { total: 0, exceeded: 0, pending: 0, lastCheckMs: null, ids: new Set() },
     strength: { total: 0, exceeded: 0, pending: 0, lastCheckMs: null, ids: new Set() }
@@ -513,6 +514,10 @@ function addRecordToSummaryAggregate(aggregate, moduleKey, record, status, times
   const recordId = getRecordId(record);
   if (recordId && bucket.ids.has(recordId)) return;
   if (recordId) bucket.ids.add(recordId);
+  if (moduleKey === "geo" && (record.checkStatus ?? record.status) === "measured") {
+    bucket.measured += 1;
+    return;
+  }
 
   bucket.total += 1;
   if (!status) bucket.pending += 1;
@@ -536,6 +541,7 @@ function finalizeSummaryAggregate(aggregate) {
       total,
       exceeded,
       pending: bucket.pending,
+      measured: bucket.measured || 0,
       lastCheck: Number.isFinite(bucket.lastCheckMs) ? bucket.lastCheckMs : null
     };
   });
@@ -570,6 +576,7 @@ function tryBuildSummaryStatsFromAnalyticsCurrent(analyticsCurrent) {
       total,
       exceeded,
       pending,
+      measured: 0,
       lastCheck: lastCheck != null ? lastCheck : null
     };
   });
@@ -649,7 +656,7 @@ async function refreshSummaryStatsFromInspections(projectId) {
     0
   );
 
-  const statsByModule = totalMergedChecks > 0
+  const statsByModule = totalMergedChecks > 0 || mergedStats.geo.measured > 0
     ? mergedStats
     : (await getSummaryStatsFromAnalyticsCurrent(projectId)) || mergedStats;
   const issues = await applyIssueCountsToSummaryStats(projectId, statsByModule);
@@ -979,6 +986,11 @@ function updateModuleCard(moduleName, moduleStatus, moduleKey) {
       <span class="summary-module-stat-label">Отклонений</span>
       <strong class="summary-module-stat-value">${safeExceeded}</strong>
     </span>
+    ${moduleStatus.measured > 0 ? `
+    <span class="summary-module-stat summary-module-stat--wide">
+      <span class="summary-module-stat-label">${safeValue(t("cushion_plan_only_report"))}</span>
+      <strong class="summary-module-stat-value">${safeValue(moduleStatus.measured)}</strong>
+    </span>` : ""}
     <span class="summary-module-stat summary-module-stat--wide">
       <span class="summary-module-stat-label">Замечаний</span>
       <strong class="summary-module-stat-value">${safeValue(issuesText)}</strong>
@@ -1077,6 +1089,10 @@ function getReportComments() {
   }));
 }
 
+function formatReportMeasurements(measurements: string[]) {
+  return measurements.length ? [t("cushion_plan_only_report"), ...measurements].join("\n") : "";
+}
+
 function buildSummaryReportModel() {
   const projectMeta = getSelectedProjectMeta();
   const projectNameValue = projectMeta.name || "—";
@@ -1133,6 +1149,8 @@ function buildSummaryReportModel() {
     basisText,
     modules,
     comments: getReportComments(),
+    measurements: [...workspace.nodes.values()].flatMap(record => record.status === "measured" && record.summaryText
+      ? [`${record.location || record.pointLabel || ""} — ${record.summaryText}`] : []),
     issues,
     controlPlan,
     missingRequiredChecks,
@@ -1218,6 +1236,8 @@ function buildSummaryReportText() {
     }
   }
   lines.push("");
+  const measurements = formatReportMeasurements(model.measurements);
+  if (measurements) lines.push(measurements, "");
   const comments = formatReportComments(model.comments);
   if (comments) lines.push(comments, "");
   lines.push("5. Итоговое заключение");
@@ -1466,7 +1486,7 @@ function initSummaryHandlers() {
 
 
 
-            const fullReportText = [reportText, formatReportComments(localReportModel.comments)].filter(Boolean).join("\n\n");
+            const fullReportText = [reportText, formatReportMeasurements(localReportModel.measurements), formatReportComments(localReportModel.comments)].filter(Boolean).join("\n\n");
             const safeReportText = escapeHtml(fullReportText);
             contentEl.innerHTML = `
               <div class="summary-report-text">
@@ -1822,6 +1842,10 @@ function initSummaryHandlers() {
             drawTableRow(["—", "Блокирующих позиций ITP нет", "—", "—", "Дополнительные действия не требуются"], itpWidths);
           }
 
+          if (model.measurements.length) {
+            drawSectionTitle(t("cushion_plan_only_report"));
+            for (const measurement of model.measurements) drawWrapped(measurement, { size: 8.2, lineHeight: 4.6 });
+          }
           if (model.comments.length) {
             drawSectionTitle(t("inspection_comments"));
             for (const comment of model.comments) drawWrapped(comment, { size: 8.2, lineHeight: 4.6 });

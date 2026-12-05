@@ -5,6 +5,7 @@ import { build } from "esbuild";
 const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: `
 export * from './src/client/features/inspections/soil-cushion/evaluation.ts';
 export * from './src/client/features/inspections/automatic-rules.ts';
+export * from './src/client/app/inspection-analytics.ts';
 ` }, bundle: true, write: false, platform: "node", format: "esm" });
 const api = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
 const range = ["А", "В", "1", "4"];
@@ -24,7 +25,12 @@ test("plan deviations preserve sign and radius without assigning a normative ver
   const date = "2026-12-05";
   const { survey, criteria, full } = api.evaluateCushionPlan(range, ids, points, date);
   assert.equal(full, true);
-  assert.equal(survey.status, "pending");
+  assert.equal(survey.status, "measured");
+  assert.deepEqual(api.summarizeCushionPlan(survey), { filled: 4, duplicate: false, maxX: 3, maxY: 4, maxDistance: 5 });
+  const quality = api.createAggregate();
+  api.addInspectionToAggregate(quality, { evaluationSchemaVersion: 2, moduleKey: "geo", checkStatus: survey.status });
+  assert.equal(api.finalizeAggregate(quality).totalChecks, 0);
+  assert.equal(api.finalizeAggregate(quality).exceededCount, 0);
   assert.equal(criteria.effectiveOn, date);
   assert.equal(criteria.confirmed, false);
   assert.deepEqual(criteria.limits, {});
@@ -33,12 +39,16 @@ test("plan deviations preserve sign and radius without assigning a normative ver
   assert.deepEqual(point.checks, []);
   const zeros = points.map(reading => ({ ...reading, actual: reading.project }));
   assert.equal(api.evaluateCushionPlan(range, ids, zeros, date).survey.points[0].distance, 0);
-  assert.equal(api.evaluateCushionPlan(range, ids, zeros, date).survey.status, "pending");
+  assert.equal(api.evaluateCushionPlan(range, ids, zeros, date).survey.status, "measured");
 });
 
 test("incomplete or duplicated plan readings cannot be saved", () => {
   const evaluate = (readings, labels = ids) => api.evaluateCushionPlan(range, labels, readings, "2026-12-05");
-  assert.equal(evaluate(points.slice(0, 3)).full, false);
+  const partial = evaluate(points.slice(0, 3));
+  assert.equal(partial.full, false);
+  assert.equal(partial.survey.status, "pending");
+  assert.equal(api.summarizeCushionPlan(partial.survey).filled, 3);
+  assert.equal(api.summarizeCushionPlan(evaluate([]).survey).maxDistance, null);
   assert.equal(evaluate([...points.slice(0, 3), points[0]]).full, false);
   assert.equal(evaluate([...points.slice(0, 3), { ...points[3], actual: points[0].actual }]).full, false);
   assert.equal(evaluate(points, []).full, false);

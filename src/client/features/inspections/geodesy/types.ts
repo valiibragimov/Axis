@@ -2,7 +2,7 @@ import type { LinkedJournalWrite } from "../../../types/module-records.js";
 import type { AcceptanceCriteria } from "../acceptance.js";
 import type { BimElement, GeoPrefill } from "../../../types/domain.js";
 
-export type GeodesyStatus = "empty" | "pending" | "ok" | "bad" | "not-ok";
+export type GeodesyStatus = "empty" | "measured" | "pending" | "ok" | "bad" | "not-ok";
 export type GeodesyDataStatus =
   | "empty"
   | "project_only"
@@ -203,7 +203,7 @@ export interface GeodesyNodeRecord
 export interface GeodesyJournalPayload {
   evaluationSchemaVersion?: number;
   module: "Геодезия";
-  status: "ok" | "exceeded" | "pending";
+  status: "ok" | "exceeded" | "pending" | "measured";
   context: string;
   details: string;
   sourceId: string;

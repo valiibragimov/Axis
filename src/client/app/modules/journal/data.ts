@@ -31,7 +31,7 @@ const JOURNAL_COLLECTION = "journal";
  * @param {string} params.module - Модуль (Геодезия, Армирование, Геометрия, Прочность)
  * @param {string} params.construction - Конструкция (Плита, Колонна, Стена, Лестница, Балка)
  * @param {string} params.context - Контекст (узел, стена, плита, номер проверки)
- * @param {string} params.status - Статус ("ok", "exceeded" или "pending")
+ * @param {string} params.status - Статус ("ok", "exceeded", "pending" или "measured")
  * @param {number} params.exceededCount - Количество превышений
  * @param {string} params.details - Подробности проверки
  * @param {string} params.sourceId - ID исходной проверки в модуле (опционально)
@@ -60,7 +60,7 @@ export function createJournalEntry({
   if (!construction) {
     throw new Error("construction обязателен для создания записи журнала");
   }
-  if (status !== "ok" && status !== "exceeded" && status !== "pending") {
+  if (!["ok", "exceeded", "pending", "measured"].includes(status)) {
     throw new Error("Недопустимый статус записи журнала");
   }
 

@@ -276,6 +276,7 @@ journalIssueOverdueCountEl = document.getElementById("journalIssueOverdueCount")
 
 function normalizeJournalStatus(status) {
   const value = (status || "").toString().trim().toLowerCase();
+  if (value === "measured") return value;
   if (["pending", "empty", "incomplete"].includes(value)) return "pending";
   if (value === "ok" || value === "в норме" || value === "соответствует") return "ok";
   if (value === "bad" || value === "exceeded" || value === "превышено" || value === "недобор") return "exceeded";
@@ -283,6 +284,7 @@ function normalizeJournalStatus(status) {
 }
 
 function getJournalStatusLabel(status) {
+  if (status === "measured") return t("inspection_measured");
   if (status === "pending") return t("assessment_pending");
   if (status === "ok") return t("withinLimits");
   if (status === "exceeded") return t("deviations");
@@ -746,7 +748,13 @@ function syncJournalStatusFilterUI() {
 function renderJournalMiniAnalytics(entries) {
   if (!journalStatTotalEl || !journalStatExceededEl) return;
   const list = Array.isArray(entries) ? entries : [];
-  const total = list.length;
+  const measured = list.filter(entry => normalizeJournalStatus(entry?.status) === "measured").length;
+  const measuredEl = document.getElementById("journalStatMeasured");
+  if (measuredEl) {
+    measuredEl.textContent = String(measured);
+    measuredEl.parentElement!.hidden = measured === 0;
+  }
+  const total = list.length - measured;
   const exceeded = list.reduce((count, entry) => {
     return normalizeJournalStatus(entry?.status) === "exceeded" ? count + 1 : count;
   }, 0);

@@ -172,8 +172,8 @@ export function inspectionMetadata(section: InspectionSection, previous?: Inspec
 }
 
 export function setInspectionHistoryMetadata(row: HTMLElement, record: InspectionHistoryRecord, status: unknown, section: InspectionSection) {
-  row.dataset.inspectionStatus = ["ok", "exceeded", "bad"].includes(String(status))
-    ? (status === "ok" ? "ok" : "exceeded") : "pending";
+  row.dataset.inspectionStatus = status === "ok" || status === "measured" ? status :
+    status === "exceeded" || status === "bad" ? "exceeded" : "pending";
   const title = row.querySelector(".node-title");
   if (!title) return;
   const timestamp = record.createdAt;

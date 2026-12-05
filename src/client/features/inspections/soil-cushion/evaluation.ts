@@ -15,7 +15,7 @@ type HeightPoint = HeightReading & { delta: number; status: SurveyStatus };
 type HeightCoverage = { distinct: number; duplicates: string[]; isolated: string[] };
 
 export type CushionSurvey =
-  | { version: 1; kind: "plan"; range: AxisRange; points: PlanPoint[]; basis: { reference: string } | null; status: SurveyStatus }
+  | { version: 1; kind: "plan"; range: AxisRange; points: PlanPoint[]; basis: { reference: string } | null; status: SurveyStatus | "measured" }
   | { version: 1; kind: "height"; points: LegacyHeightPoint[]; evidence: HeightSurveyEvidence; rule: AppliedRule | null; status: SurveyStatus }
   | { version: 2; kind: "height"; points: HeightPoint[]; coverage: HeightCoverage; rule: AppliedRule | null; status: SurveyStatus };
 
@@ -39,7 +39,20 @@ const isXY = (value: unknown): value is XY => typeof value === "object" && value
   "x" in value && Number.isFinite(value.x) && "y" in value && Number.isFinite(value.y);
 const sameXY = (a: XY, b: XY) => a.x === b.x && a.y === b.y;
 
-export const CUSHION_PLAN_METHOD = "ГОСТ Р 58945-2020, п. 5.3.3, прил. В";
+export const CUSHION_PLAN_METHOD = "ГОСТ Р 58945-2020, п. 5.3.3, табл. В.2";
+
+export function summarizeCushionPlan(survey: Extract<CushionSurvey, {kind: "plan"}>) {
+  const { points } = survey;
+  const duplicate = points.some((point, index) => points.slice(0, index).some(other =>
+    point.id === other.id || sameXY(point.project, other.project) || sameXY(point.actual, other.actual)));
+  return {
+    filled: points.length,
+    duplicate,
+    maxX: points.length ? Math.max(...points.map(point => Math.abs(point.dx))) : null,
+    maxY: points.length ? Math.max(...points.map(point => Math.abs(point.dy))) : null,
+    maxDistance: points.length ? Math.max(...points.map(point => point.distance)) : null
+  };
+}
 
 export function evaluateCushionPlan(range: AxisRange, ids: string[], readings: PlanReading[], date: string):
   { survey: Extract<CushionSurvey, {kind: "plan"}>; criteria: AcceptanceCriteria; full: boolean } {
@@ -50,13 +63,15 @@ export function evaluateCushionPlan(range: AxisRange, ids: string[], readings: P
     if (!deviation) continue;
     points.push({ ...reading, ...deviation, checks: [], status: "pending" });
   }
-  const full = ids.length === 4 && points.length === ids.length && new Set(points.map(point => point.id)).size === ids.length &&
-    points.every((point, index) => !points.slice(0, index).some(other =>
-      sameXY(point.project, other.project) || sameXY(point.actual, other.actual)));
-  // The method determines deviations. The reviewed standards establish no X, Y or resultant acceptance limit here.
+  const survey: Extract<CushionSurvey, {kind: "plan"}> =
+    { version: 1, kind: "plan", range, points, basis: null, status: "pending" };
+  const summary = summarizeCushionPlan(survey);
+  const full = ids.length === 4 && summary.filled === ids.length && !summary.duplicate;
+  // Completion records the survey without issuing a normative verdict.
+  if (full) survey.status = "measured";
   return {
     full,
-    survey: { version: 1, kind: "plan", range, points, basis: null, status: "pending" },
+    survey,
     criteria: { reference: "", confirmed: false, limits: {}, effectiveOn: date }
   };
 }

@@ -20,6 +20,9 @@ test("soil cushion plan preserves readings and omits acceptance when no numerica
     for (const [i, value] of ["В", "А", "1", "4"].entries()) await axes.nth(i).selectOption(value);
     const rows = page.locator("#geoCushionPlanRows [data-point]");
     assert.equal(await rows.count(), 0);
+    assert.match(await page.locator("#geoCushionPreview").innerText(), /Не завершено\s+Точки\s+0\/4/u);
+    assert.equal(await page.locator("#btnGeo").innerText(), "Сохранить измерения");
+    assert.equal(await page.locator("#geo .module-help-toggle:visible").count(), 1);
     for (const [i, value] of range.entries()) await axes.nth(i).selectOption(value);
     assert.deepEqual(await rows.locator("h4").allTextContents(), ids);
     const populate = async () => {
@@ -32,7 +35,9 @@ test("soil cushion plan preserves readings and omits acceptance when no numerica
     await populate();
     assert.deepEqual(await rows.first().locator("dt").allTextContents(), ["ΔX", "ΔY", "ΔS"]);
     assert.deepEqual(await rows.first().locator("dd").allTextContents(), ["+3.00 мм", "-4.00 мм", "5.00 мм"]);
-    assert.match(await page.locator("#geoCushionPreview").innerText(), /Численный допуск нормативными документами не установлен/u);
+    const planResult = page.locator("#geoCushionPreview");
+    assert.equal(await planResult.locator(".tag").innerText(), "Измерено");
+    assert.deepEqual(await planResult.locator("dd").allTextContents(), ["4/4", "3.00 мм", "4.00 мм", "5.00 мм"]);
     await axes.nth(1).selectOption("Г");
     assert.equal(await rows.first().locator('[name="actualX"]').inputValue(), "");
     await axes.nth(1).selectOption("В");
@@ -47,14 +52,16 @@ test("soil cushion plan preserves readings and omits acceptance when no numerica
     await page.locator('#geo[data-inspection-mode="saved"]').waitFor();
     const [saved] = await app.records("geoNodes");
     assert.equal(saved.construction, "soil_cushion");
-    assert.equal(saved.status, "pending");
+    assert.equal(saved.status, "measured");
     assert.equal(saved.inspectionComment, "Outline survey completed");
     assert.equal(saved.acceptanceCriteria.effectiveOn.length, 10);
     assert.deepEqual(saved.cushionSurvey.points.map(point => point.id), ids);
     assert.equal(saved.cushionSurvey.basis, null);
     assert.equal(saved.bimElementId ?? null, null);
-    assert.equal((await app.records("inspections")).find(row => row.sourceId === saved.id).checkStatus, "pending");
+    assert.equal((await app.records("inspections")).find(row => row.sourceId === saved.id).checkStatus, "measured");
 
+    await openSection(page, "journal");
+    await page.locator(`#journalTable tr[data-source-id="${saved.id}"] .journal-status-badge.measured`).waitFor();
     await page.reload();
     await openSection(page, "geo");
     await page.locator("#geo [data-step='1'] .node-open-button").first().click();
@@ -65,7 +72,7 @@ test("soil cushion plan preserves readings and omits acceptance when no numerica
     await page.keyboard.press("Escape");
     await page.evaluate(async () => (await import("/dist/shared/i18n/index.js")).setWorkspaceLanguage("en"));
     assert.equal(await page.locator('#constructionCategory option[value="soil_cushion"]').innerText(), "Soil cushion");
-    assert.match(await page.locator("#geoCushionPreview").innerText(), /The standards do not specify/u);
+    assert.equal(await planResult.locator(".tag").innerText(), "Measured");
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await page.locator("#geoCushionPlanRows").evaluate(list => list.scrollHeight > list.clientHeight), true);

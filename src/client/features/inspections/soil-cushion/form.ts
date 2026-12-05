@@ -5,7 +5,7 @@ import { measurementNumber } from "../acceptance.js";
 import { localInspectionDate } from "../normative-rules.js";
 import type { GeodesyNodeRecord } from "../geodesy/types.js";
 import {
-  CUSHION_PLAN_METHOD, cushionIntersections, evaluateCushionHeight, evaluateCushionPlan, isArchivedCushionSurvey,
+  CUSHION_PLAN_METHOD, cushionIntersections, evaluateCushionHeight, evaluateCushionPlan, isArchivedCushionSurvey, summarizeCushionPlan,
   type AxisRange, type CushionSurvey, type HeightReading, type PlanReading, type SurveyStatus
 } from "./evaluation.js";
 
@@ -137,8 +137,21 @@ function metrics(survey: CushionSurvey, id: string): Array<[string, string]> {
   return point ? [["ΔH", signed(point.delta)]] : [];
 }
 
+function planResult(survey: Extract<CushionSurvey, {kind: "plan"}>) {
+  const { filled, duplicate, maxX, maxY, maxDistance } = summarizeCushionPlan(survey);
+  const mm = (value: number | null) => value === null ? "—" : `${value.toFixed(2)} ${t("form_mm")}`;
+  return {
+    status: t(survey.status === "measured" ? "inspection_measured" : "cushion_plan_incomplete"),
+    metrics: [[t("cushion_plan_points"), `${filled}/4`], ["max |ΔX|", mm(maxX)], ["max |ΔY|", mm(maxY)], ["max ΔS", mm(maxDistance)]] as Array<[string, string]>,
+    warning: duplicate ? t("cushion_plan_duplicate") : ""
+  };
+}
+
 export function cushionSectionResult(survey: CushionSurvey) {
-  if (survey.kind === "plan") return t("cushion_no_plan_limit");
+  if (survey.kind === "plan") {
+    const { status, metrics, warning } = planResult(survey);
+    return [status, ...metrics.map(([label, value]) => `${label} ${value}`), warning].filter(Boolean).join(" · ");
+  }
   const distinct = survey.version === 2 ? survey.coverage.distinct : survey.points.length;
   const required = survey.rule?.minimumCount ?? 10;
   const result = distinct < required ? t("cushion_short_coverage") : t("cushion_unverified_layout");
@@ -156,11 +169,7 @@ function tag(status: SurveyStatus) {
   return badge;
 }
 
-function renderPointResult(element: HTMLElement, survey: CushionSurvey, id: string) {
-  const values = metrics(survey, id);
-  element.hidden = values.length === 0;
-  element.replaceChildren();
-  if (!values.length) return;
+function renderMetrics(values: Array<[string, string]>) {
   const list = document.createElement("dl");
   list.className = "cushion-deviations";
   for (const [label, value] of values) {
@@ -172,7 +181,15 @@ function renderPointResult(element: HTMLElement, survey: CushionSurvey, id: stri
     metric.append(term, deviation);
     list.append(metric);
   }
-  element.append(list);
+  return list;
+}
+
+function renderPointResult(element: HTMLElement, survey: CushionSurvey, id: string) {
+  const values = metrics(survey, id);
+  element.hidden = values.length === 0;
+  element.replaceChildren();
+  if (!values.length) return;
+  element.append(renderMetrics(values));
   if (survey.kind === "height") {
     const point = survey.points.find(candidate => candidate.id === id);
     if (survey.rule) {
@@ -202,12 +219,28 @@ export function presentCushionResult(survey: CushionSurvey) {
   }
   const result = document.getElementById("geoCushionPreview")!;
   result.className = `result cushion-conclusion ${survey.status === "ok" ? "ok" : survey.status === "bad" ? "not-ok" : ""}`;
-  result.textContent = cushionSectionResult(survey);
-
+  if (survey.kind === "height") {
+    result.textContent = cushionSectionResult(survey);
+    return;
+  }
+  const { status, metrics, warning } = planResult(survey);
+  const badge = document.createElement("span");
+  badge.className = "tag";
+  badge.textContent = status;
+  result.replaceChildren(badge, renderMetrics(metrics));
+  if (warning) result.append(warning);
 }
 
 export function refreshCushionMode() {
   const plan = scope() === "cushion-plan", height = scope() === "cushion-height";
+  document.getElementById("geoCushionPlanHelpToggle")!.hidden = !plan;
+  root().querySelectorAll<HTMLElement>("[data-geo-save-label]").forEach(label => {
+    const key = plan ? "cushion_plan_save" : "form_inspect_and_save";
+    if (label.dataset.i18n !== key) {
+      label.dataset.i18n = key;
+      label.textContent = t(key);
+    }
+  });
   panel().hidden = !plan && !height;
   document.getElementById("geoCushionPlan")!.hidden = !plan;
   document.getElementById("geoCushionHeight")!.hidden = !height;

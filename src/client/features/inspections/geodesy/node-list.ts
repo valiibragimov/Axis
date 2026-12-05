@@ -393,7 +393,8 @@ export function renderGeoNodesList({
       const row = document.createElement("div");
       row.className = "node node-enhanced";
       const cls = n.status === "ok" ? "ok" : n.status === "bad" ? "bad" : "";
-      const status = n.status === "ok" ? "engineering_conforms" : n.status === "bad" ? "engineering_nonconforms" : "cushion_pending";
+      const status = n.status === "measured" ? "inspection_measured" :
+        n.status === "ok" ? "engineering_conforms" : n.status === "bad" ? "engineering_nonconforms" : "cushion_pending";
       row.innerHTML = `
         <div class="node-content">
           <div class="node-header">
