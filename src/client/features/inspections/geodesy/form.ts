@@ -1754,7 +1754,7 @@ export function createGeodesyForm({
     restoreSurveyMode(n);
     if (n.surveyMode && n.surveyMode !== "binding") {
       geoResult.className = n.status === "ok" ? "result ok" : n.status === "bad" ? "result not-ok" : "result";
-      geoResult.textContent = String(n.summaryText || "");
+      geoResult.textContent = n.cushionSurvey ? "" : String(n.summaryText || "");
       focusInspectionMode("geo");
       return true;
     }

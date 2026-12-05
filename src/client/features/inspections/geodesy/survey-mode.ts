@@ -2,8 +2,8 @@ import { readAcceptanceCriteria } from "../../../app/ui/acceptance-criteria.js";
 import { measurementNumber } from "../acceptance.js";
 import { inspectionLimitLabel } from "../limit-label.js";
 import { localInspectionDate } from "../normative-rules.js";
-import { mountCushionSurvey, readCushionSurvey, refreshCushionMode, resetCushionProject, restoreCushionSurvey } from "../soil-cushion/form.js";
-import { loadAxisCatalog, loadProjectCushionPlans, saveAxisIntersection, saveProjectCushionPlans } from "./axis-catalog.js";
+import { mountCushionSurvey, readCushionSurvey, refreshCushionMode, restoreCushionSurvey } from "../soil-cushion/form.js";
+import { loadAxisCatalog, saveAxisIntersection } from "./axis-catalog.js";
 import { axisObservationText, evaluateAxisIntersection, type AxisIntersection } from "./axis-evaluation.js";
 import { evaluateGeoNode, getConfirmedGeoTolerance } from "./evaluation.js";
 import type { GeodesyNodeRecord } from "./types.js";
@@ -21,7 +21,6 @@ let catalogProject: string | null = null;
 let catalogGeneration = 0;
 
 export function resetSurveyProject() {
-  resetCushionProject();
   ++catalogGeneration;
   catalogProject = null;
   catalog = [];
@@ -74,7 +73,7 @@ export function restoreSurveyMode(record?: GeodesyNodeRecord) {
 export function mountSurveyMode(getProject: () => string | null, getCategory: () => string, report: (message: string) => void) {
   const select = mode();
   if (!select) return;
-  mountCushionSurvey(getProject, loadProjectCushionPlans, saveProjectCushionPlans);
+  mountCushionSurvey();
   const pointSelect = document.querySelector<HTMLSelectElement>("#geoAxisIntersection")!;
   const editor = document.querySelector<HTMLFormElement>("#geoAxisCatalog")!;
   const card = document.getElementById("geoAxisDesign")!;
