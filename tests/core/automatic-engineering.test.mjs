@@ -79,3 +79,25 @@ test("analytics reads the frozen spacing formula and skips unfinished evidence",
   assert.equal(data.measurementCount, 2);
   assert.equal(data.compliancePercent, 50);
 });
+
+test("bearing elevations include equality and violations on the zero side without dividing by zero", () => {
+  const acceptanceCriteria = api.automaticCriteria("geo", "foundation_slab", {
+    technology: "monolithic", surface: "bearing_steel_precast", controlComplete: "yes"
+  }, "2026-11-14");
+  const geoNodes = [9.995, 9.996, 9.997, 9.998, 9.999, 10, 10.001].map((factH, i) => ({
+    id: String(i), construction: "foundation_slab", measurementScope: "height", coordinateUnit: "m",
+    evaluationSchemaVersion: 2, status: factH > 10 ? "bad" : "ok", projH: 10, factH, acceptanceCriteria,
+    createdAt: 1700000000000 + i
+  }));
+  const result = api.calculateProjectAnalytics({ id: "sample", data: () => ({}) }, { geoNodes });
+  assert.equal(result.measurementCount, 7);
+  assert.equal(result.inToleranceCount, 6);
+  assert.equal(result.unscaledCount, 1);
+  assert.equal(result.drilldownExceededCount, 1);
+  assert.equal(result.meanDeviationRatio, 0.5);
+  assert.equal(result.qualityTrend.at(-1).violations, 1);
+  const single = api.calculateProjectAnalytics({ id: "sample", data: () => ({}) }, { geoNodes: geoNodes.slice(-1) });
+  assert.equal(single.meanDeviationPercent, null);
+  assert.equal(single.compliancePercent, 0);
+  assert.equal(single.drilldownExceededCount, 1);
+});

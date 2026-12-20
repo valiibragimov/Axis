@@ -1,6 +1,5 @@
 import { currentAssessmentStatus } from "../../../features/inspections/assessment-status.js";
-import { getConfirmedGeoTolerance } from "../../../features/inspections/geodesy/evaluation.js";
-import { confirmedMeasurementLimit } from "../../../features/inspections/acceptance.js";
+import { compareMeasurement, measurementDeltaMm, measurementNumber, confirmedMeasurementLimit } from "../../../features/inspections/acceptance.js";
 import { reinforcementReadings, reinforcementScope } from "../../../features/inspections/reinforcement/evaluation.js";
 import { evaluateGeometryCheck } from "../../../features/inspections/geometry/evaluation.js";
 import {
@@ -19,7 +18,6 @@ import {
   normalizeModuleName,
   normalizeSourceCollectionName,
   parseNumber,
-  pushMeasurement,
   resolveGeoConstruction,
   resolveGeomConstruction,
   resolveReinfConstruction,
@@ -40,7 +38,7 @@ export interface AnalyticsContractor {
   contractorUnknown: boolean;
   objectsCount: number;
   totalMeasurements: number;
-  avgMeanDeviationPercent: number;
+  avgMeanDeviationPercent: number | null;
   avgCompliancePercent: number;
   avgQualityIndex: number;
   confidence: string;
@@ -214,12 +212,12 @@ function formatTrendLabel(timestampMs) {
   return `${pad(date.getDate())}.${pad(date.getMonth() + 1)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function calculateCheckMetricsFromRatios(ratios) {
+function calculateCheckMetricsFromRatios(ratios, unscaledViolations = 0) {
   const safeRatios = Array.isArray(ratios)
     ? ratios.filter((value) => Number.isFinite(value) && value >= 0)
     : [];
 
-  const measurementCount = safeRatios.length;
+  const measurementCount = safeRatios.length + unscaledViolations;
   if (!measurementCount) {
     return {
       measurementCount: 0,
@@ -234,18 +232,18 @@ function calculateCheckMetricsFromRatios(ratios) {
   const cv = coefficientOfVariation(meanRatio, stdRatio);
   const inToleranceCount = safeRatios.filter((value) => value <= 1).length;
   const criticalCount = safeRatios.filter((value) => value > 2).length;
-  const violations = safeRatios.filter((value) => value > 1).length;
+  const violations = unscaledViolations + safeRatios.filter((value) => value > 1).length;
   const compliancePercent = (inToleranceCount / measurementCount) * 100;
   const criticalShare = criticalCount / measurementCount;
 
   return {
     measurementCount,
     violations,
-    qualityIndex: calculateQualityIndex({
+    qualityIndex: safeRatios.length ? calculateQualityIndex({
       compliancePercent,
       cv,
       criticalShare
-    }),
+    }) : 0,
     compliancePercent
   };
 }
@@ -265,10 +263,10 @@ function buildTrendPoint({
   if (!status) return null;
 
   const ratios = Array.isArray(measurements)
-    ? measurements.map((item) => Number(item?.relativeDeviation)).filter((value) => Number.isFinite(value))
+    ? measurements.map((item) => item?.relativeDeviation).filter((value) => Number.isFinite(value))
     : [];
 
-  const metrics = calculateCheckMetricsFromRatios(ratios);
+  const metrics = calculateCheckMetricsFromRatios(ratios, measurements?.filter(item => item.unscaledViolation).length);
   let qualityIndex = metrics.qualityIndex;
   let violations = metrics.violations;
   let measurementCount = metrics.measurementCount;
@@ -405,29 +403,20 @@ function extractGeoNodeMeasurements(geoNode) {
   const measurements = [];
   if (!geoNode || typeof geoNode !== "object" || geoNode.coordinateUnit !== "m" || !currentAssessmentStatus(geoNode)) return measurements;
 
-  const tolXY = getConfirmedGeoTolerance(geoNode.acceptanceCriteria, "geoPlan");
-  const tolH = getConfirmedGeoTolerance(geoNode.acceptanceCriteria, "geoHeight");
   const type = geoNode.type || "";
   const defaultConstruction = resolveGeoConstruction(geoNode);
-
-  const toleranceAt = (bounds, project, actual) => typeof bounds === "number" ? bounds : parseNumber(actual) < parseNumber(project) ? Math.abs(bounds.min) : Math.abs(bounds.max);
-  const addXY = (prefix, projX, factX, projY, factY, constructionName = defaultConstruction) => {
-    pushMeasurement(measurements, {
-      parameterName: `${prefix} X`,
-      designValue: parseNumber(projX) == null ? null : parseNumber(projX) * 1000,
-      actualValue: parseNumber(factX) == null ? null : parseNumber(factX) * 1000,
-      tolerance: toleranceAt(tolXY, projX, factX),
-      moduleName: "Геодезия",
-      construction: constructionName
-    });
-    pushMeasurement(measurements, {
-      parameterName: `${prefix} Y`,
-      designValue: parseNumber(projY) == null ? null : parseNumber(projY) * 1000,
-      actualValue: parseNumber(factY) == null ? null : parseNumber(factY) * 1000,
-      tolerance: toleranceAt(tolXY, projY, factY),
-      moduleName: "Геодезия",
-      construction: constructionName
-    });
+  const add = (label, project, actual, key, construction = defaultConstruction) => {
+    const p = measurementNumber(project), a = measurementNumber(actual);
+    if (p == null || a == null) return;
+    const delta = measurementDeltaMm(p, a);
+    const basis = geoNode.acceptanceCriteria;
+    const verdict = compareMeasurement(0, delta, key, basis);
+    measurements.push(...confirmedMetric({ construction }, p * 1000, a * 1000, basis, key, label, "Геодезия", verdict, delta));
+  };
+  const addXY = (prefix, projX, factX, projY, factY, construction = defaultConstruction) => {
+    if (geoNode.measurementScope === "height") return;
+    add(`${prefix} X`, projX, factX, "geoPlan", construction);
+    add(`${prefix} Y`, projY, factY, "geoPlan", construction);
   };
 
   if (type === "columns" && Array.isArray(geoNode.columns)) {
@@ -449,29 +438,23 @@ function extractGeoNodeMeasurements(geoNode) {
   }
 
   addXY("Узел", geoNode.projX, geoNode.factX, geoNode.projY, geoNode.factY);
-  pushMeasurement(measurements, {
-    parameterName: "Узел H",
-    designValue: parseNumber(geoNode.projH) == null ? null : parseNumber(geoNode.projH) * 1000,
-    actualValue: parseNumber(geoNode.factH) == null ? null : parseNumber(geoNode.factH) * 1000,
-    tolerance: toleranceAt(tolH, geoNode.projH, geoNode.factH),
-    moduleName: "Геодезия",
-    construction: defaultConstruction
-  });
+  if (geoNode.measurementScope !== "plan") add("Узел H", geoNode.projH, geoNode.factH, "geoHeight");
 
   return measurements;
 }
 
-function confirmedMetric(record, p, a, basis, key, label, moduleName, verdict) {
+function confirmedMetric(record, p, a, basis, key, label, moduleName, verdict, delta = a - p) {
   if (verdict !== "ok" && verdict !== "exceeded") return [];
   const bounds = confirmedMeasurementLimit(basis, key);
   if (!bounds || p == null || a == null || bounds.min > 0 || bounds.max < 0) return [];
-  const tolerance = a < p ? -bounds.min : a > p ? bounds.max : Math.max(-bounds.min, bounds.max);
-  const measurement = normalizeMeasurement({ parameterName: label, designValue: p, actualValue: a,
-    tolerance, moduleName, construction: record.construction, unit: "мм" });
-  if (!measurement) return [];
-  // Do not turn an accepted boundary into a violation through floating-point subtraction.
-  if (verdict === "ok") measurement.relativeDeviation = Math.min(1, measurement.relativeDeviation);
-  return [measurement];
+  if (!Number.isFinite(delta)) return [];
+  const tolerance = delta < 0 ? -bounds.min : delta > 0 ? bounds.max : Math.max(-bounds.min, bounds.max);
+  // A forbidden direction has a verdict but no finite multiple of the limit.
+  const unscaledViolation = tolerance === 0 && verdict === "exceeded";
+  const ratio = tolerance ? Math.abs(delta) / tolerance : 0;
+  return [{ parameterName: label, designValue: p, actualValue: a, tolerance, moduleName,
+    construction: record.construction, unit: "мм", unscaledViolation,
+    relativeDeviation: unscaledViolation ? null : verdict === "ok" ? Math.min(1, ratio) : ratio }];
 }
 
 function extractReinfMeasurements(check) {
@@ -622,8 +605,9 @@ export function calculateProjectAnalytics(project, sources) {
     });
   }
 
-  const ratios = allMeasurements.map((item) => item.relativeDeviation);
-  const measurementCount = ratios.length;
+  const ratios = allMeasurements.map(item => item.relativeDeviation).filter(Number.isFinite);
+  const measurementCount = allMeasurements.length;
+  const unscaledCount = allMeasurements.filter(item => item.unscaledViolation).length;
 
   const meanRatio = mean(ratios);
   const medianRatio = median(ratios);
@@ -642,7 +626,7 @@ export function calculateProjectAnalytics(project, sources) {
     ? criticalCount / measurementCount
     : 0;
 
-  const qualityIndex = measurementCount > 0
+  const qualityIndex = ratios.length > 0
     ? calculateQualityIndex({
       compliancePercent,
       cv,
@@ -662,8 +646,8 @@ export function calculateProjectAnalytics(project, sources) {
       inferConstructionFromText(measurement.parameterName, "Не указано")
     ),
     parameterName: measurement.parameterName || "Параметр",
-    relativeDeviation: Number(measurement.relativeDeviation) || 0,
-    exceeded: (Number(measurement.relativeDeviation) || 0) > 1
+    relativeDeviation: measurement.relativeDeviation,
+    exceeded: Boolean(measurement.unscaledViolation) || measurement.relativeDeviation > 1
   }));
 
   const measurementsByConstruction = summarizeMeasurementBreakdown(measurementRows, "construction", "Не указано");
@@ -689,15 +673,16 @@ export function calculateProjectAnalytics(project, sources) {
       : (geoNodes.length + reinfChecks.length + geomChecks.length + strengthChecks.length),
     measurements: allMeasurements,
     measurementCount,
-    meanDeviationRatio: meanRatio,
+    meanDeviationRatio: ratios.length ? meanRatio : null,
     medianDeviationRatio: medianRatio,
     stdDeviationRatio: stdRatio,
     cv,
-    meanDeviationPercent: meanRatio * 100,
+    meanDeviationPercent: ratios.length ? meanRatio * 100 : null,
     medianDeviationPercent: medianRatio * 100,
     stdDeviationPercent: stdRatio * 100,
     compliancePercent,
     inToleranceCount,
+    unscaledCount,
     smallCount,
     largeCount,
     criticalCount,
@@ -723,7 +708,7 @@ export function rankProjects(projects) {
       if (a.meanDeviationRatio === b.meanDeviationRatio) {
         return b.qualityIndex - a.qualityIndex;
       }
-      return a.meanDeviationRatio - b.meanDeviationRatio;
+      return (a.meanDeviationRatio ?? Infinity) - (b.meanDeviationRatio ?? Infinity);
     });
 
   withData.forEach((project, index) => {
@@ -756,6 +741,7 @@ export function calculateContractors(projectsWithData): AnalyticsContractor[] {
         contractorUnknown: Boolean(project.contractorUnknown),
         projects: [],
         weightedMeanDeviation: 0,
+        ratioCount: 0,
         weightedCompliance: 0,
         weightedQuality: 0,
         totalWeight: 0,
@@ -767,7 +753,9 @@ export function calculateContractors(projectsWithData): AnalyticsContractor[] {
     group.projects.push(project);
     group.totalMeasurements += project.measurementCount || 0;
     group.totalWeight += weight;
-    group.weightedMeanDeviation += project.meanDeviationPercent * weight;
+    const ratioCount = weight - (project.unscaledCount || 0);
+    group.ratioCount += ratioCount;
+    group.weightedMeanDeviation += (project.meanDeviationPercent ?? 0) * ratioCount;
     group.weightedCompliance += project.compliancePercent * weight;
     group.weightedQuality += project.qualityIndex * weight;
   });
@@ -775,7 +763,7 @@ export function calculateContractors(projectsWithData): AnalyticsContractor[] {
   const contractors: AnalyticsContractor[] = [...groups.values()]
     .map((group) => {
       const denominator = group.totalWeight || 1;
-      const meanDeviation = group.weightedMeanDeviation / denominator;
+      const meanDeviation = group.ratioCount ? group.weightedMeanDeviation / group.ratioCount : null;
       const compliance = group.weightedCompliance / denominator;
       const quality = group.weightedQuality / denominator;
 
@@ -804,7 +792,7 @@ export function calculateContractors(projectsWithData): AnalyticsContractor[] {
       if (a.contractorUnknown !== b.contractorUnknown) {
         return a.contractorUnknown ? 1 : -1;
       }
-      return a.avgMeanDeviationPercent - b.avgMeanDeviationPercent;
+      return (a.avgMeanDeviationPercent ?? Infinity) - (b.avgMeanDeviationPercent ?? Infinity);
     });
 
   let rank = 0;
