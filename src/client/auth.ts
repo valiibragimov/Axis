@@ -219,24 +219,28 @@ function initAuthUi() {
   // ---------- ВОССТАНОВЛЕНИЕ ПАРОЛЯ ----------
   if (btnForgotPassword) {
     btnForgotPassword.addEventListener("click", async (e) => {
-      e.preventDefault(); // Предотвращаем переход по ссылке
-      const email = loginEmail instanceof HTMLInputElement ? loginEmail.value.trim() : "";
-      
-      if (!email) {
-        setFieldError(loginEmail as HTMLElement | null, true);
-        if (loginEmail instanceof HTMLInputElement) {
-          loginEmail.focus();
-        }
-        await showAlert("Введите email для восстановления пароля.", "Внимание");
+      e.preventDefault();
+      if (btnForgotPassword.getAttribute("aria-disabled") === "true" || !(loginEmail instanceof HTMLInputElement)) return;
+      const email = loginEmail.value.trim();
+      clearLoginErrors();
+      if (!email || !loginEmail.checkValidity()) {
+        setFieldError(loginEmail, true);
+        setAuthMessage("Введите корректную почту для восстановления пароля.", "warn");
+        loginEmail.focus();
         return;
       }
 
+      const sent = "Если для этого адреса есть аккаунт, на почту придёт ссылка для восстановления пароля.";
       try {
+        setLoginBusy(true);
+        setAuthMessage("Отправляем запрос…", "info");
         await sendPasswordResetEmail(auth, email);
-        await showAlert("Письмо с инструкциями по восстановлению пароля отправлено на " + email, "Успех");
+        setAuthMessage(sent, "info");
       } catch (err) {
-        console.error("Ошибка восстановления пароля:", err);
-        await showAlert(mapAuthError(err), "Ошибка");
+        if (err?.code === "auth/user-not-found") setAuthMessage(sent, "info");
+        else setAuthMessage(mapAuthError(err));
+      } finally {
+        setLoginBusy(false);
       }
     });
   }
@@ -273,8 +277,18 @@ function initAuthUi() {
   const registerPassword = document.getElementById("registerPassword");
   const btnRegister      = document.getElementById("btnRegister");
 
-  if (btnRegister && registerEmail && registerPassword) {
+  const btnGoogleRegister = document.getElementById("btnGoogleRegister");
+  const setRegisterBusy = (busy: boolean) => {
+    for (const control of [registerEmail, registerPassword, btnRegister, btnGoogleRegister]) {
+      if (control instanceof HTMLButtonElement || control instanceof HTMLInputElement) control.disabled = busy;
+    }
+  };
+  if (btnRegister && registerEmail instanceof HTMLInputElement && registerPassword instanceof HTMLInputElement) {
     [registerEmail, registerPassword].forEach(input => {
+      input.addEventListener("input", () => {
+        setFieldError(input, false);
+        setAuthMessage("");
+      });
       input.addEventListener("keydown", event => {
         if (event.key === "Enter") { event.preventDefault(); btnRegister.click(); }
       });
@@ -284,33 +298,38 @@ function initAuthUi() {
       const email = registerEmail.value.trim();
       const pass  = registerPassword.value;
 
-      if (!email || !pass) {
-        await showAlert("Укажи email и пароль.", "Внимание");
-        return;
-      }
-
-      if (pass.length < 6) {
-        await showAlert("Пароль должен быть не короче 6 символов.", "Внимание");
+      setAuthMessage("");
+      setFieldError(registerEmail, false);
+      setFieldError(registerPassword, false);
+      if (!email || !registerEmail.checkValidity() || pass.length < 6) {
+        const invalidEmail = !email || !registerEmail.checkValidity();
+        const field = invalidEmail ? registerEmail : registerPassword;
+        setFieldError(field, true);
+        setAuthMessage(invalidEmail ? "Введите корректный адрес электронной почты." : "Введите пароль из 6 или более символов.");
+        field.focus();
         return;
       }
 
       try {
+        setRegisterBusy(true);
         await createUserWithEmailAndPassword(auth, email, pass);
         localStorage.setItem(PENDING_WELCOME_KEY, PENDING_WELCOME_NEW_USER);
         await showAlert("Аккаунт создан.", "Успех");
         window.location.href = "login.html";
       } catch (err) {
-        console.error("Ошибка регистрации:", err);
-        await showAlert(mapAuthError(err), "Ошибка");
+        setAuthMessage(mapAuthError(err));
+      } finally {
+        setRegisterBusy(false);
       }
     });
   }
 
   // ---------- РЕГИСТРАЦИЯ ЧЕРЕЗ GOOGLE ----------
-  const btnGoogleRegister = document.getElementById("btnGoogleRegister");
   if (btnGoogleRegister) {
     btnGoogleRegister.addEventListener("click", async () => {
       try {
+        setRegisterBusy(true);
+        setAuthMessage("");
         const provider = new GoogleAuthProvider();
         const result = await signInWithPopup(auth, provider);
         if (getAdditionalUserInfo(result)?.isNewUser) {
@@ -323,8 +342,10 @@ function initAuthUi() {
       } catch (err) {
         console.error("Ошибка регистрации через Google:", err);
         if (err.code !== "auth/popup-closed-by-user" && err.code !== "auth/cancelled-popup-request") {
-          await showAlert(mapAuthError(err), "Ошибка");
+          setAuthMessage(mapAuthError(err));
         }
+      } finally {
+        setRegisterBusy(false);
       }
     });
   }
@@ -352,6 +373,8 @@ function mapAuthError(err) {
     case "auth/configuration-not-found":
     case "auth/app-not-authorized":
       return "Некорректная конфигурация входа. Обновите страницу; если ошибка сохраняется, обратитесь к администратору.";
+    case "auth/too-many-requests":
+      return "Слишком много попыток. Подождите и попробуйте снова.";
     case "auth/network-request-failed":
       return "Не удалось связаться с сервером входа. Проверьте подключение к интернету и повторите попытку.";
     case "auth/operation-not-allowed":

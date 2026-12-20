@@ -248,6 +248,10 @@ test("registration, empty project list and legacy inspection persistence with th
   };
   try {
     await page.goto(app.url + "/register.html");
+    await page.locator("#registerEmail").fill("invalid");
+    await page.locator("#registerEmail").press("Enter");
+    await page.locator("#authMessage").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#registerEmail").getAttribute("aria-invalid"), "true");
     await page.locator("#registerEmail").fill(email);
     await page.locator("#registerPassword").fill(app.password);
     await page.locator("#btnRegister").click();
