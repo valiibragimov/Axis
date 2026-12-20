@@ -1,6 +1,8 @@
 import { currentAssessmentStatus } from "../../../features/inspections/assessment-status.js";
 import { getConfirmedGeoTolerance } from "../../../features/inspections/geodesy/evaluation.js";
-import { TOLERANCES } from "../../../config.js";
+import { confirmedMeasurementLimit } from "../../../features/inspections/acceptance.js";
+import { reinforcementReadings, reinforcementScope } from "../../../features/inspections/reinforcement/evaluation.js";
+import { evaluateGeometryCheck } from "../../../features/inspections/geometry/evaluation.js";
 import {
   calculateQualityIndex,
   coefficientOfVariation,
@@ -18,7 +20,6 @@ import {
   normalizeSourceCollectionName,
   parseNumber,
   pushMeasurement,
-  pushOpeningMeasurements,
   resolveGeoConstruction,
   resolveGeomConstruction,
   resolveReinfConstruction,
@@ -460,39 +461,31 @@ function extractGeoNodeMeasurements(geoNode) {
   return measurements;
 }
 
-function confirmedMetric(record, item, projectKey, actualKey, limitKey, label, moduleName) {
-  if (!currentAssessmentStatus(record) || !record.acceptanceCriteria?.confirmed || !record.acceptanceCriteria.reference) return null;
-  const p = parseNumber(item[projectKey]), a = parseNumber(item[actualKey]);
-  const bounds = record.acceptanceCriteria.limits[limitKey];
-  if (p == null || a == null || bounds?.min == null || bounds.max == null || bounds.min > bounds.max) return null;
-  const tolerance = a < p ? Math.abs(bounds.min) : Math.abs(bounds.max);
-  return normalizeMeasurement({ parameterName: label, designValue: p, actualValue: a, tolerance, moduleName, construction: record.construction, unit: "мм" });
+function confirmedMetric(record, p, a, basis, key, label, moduleName, verdict) {
+  if (verdict !== "ok" && verdict !== "exceeded") return [];
+  const bounds = confirmedMeasurementLimit(basis, key);
+  if (!bounds || p == null || a == null || bounds.min > 0 || bounds.max < 0) return [];
+  const tolerance = a < p ? -bounds.min : a > p ? bounds.max : Math.max(-bounds.min, bounds.max);
+  const measurement = normalizeMeasurement({ parameterName: label, designValue: p, actualValue: a,
+    tolerance, moduleName, construction: record.construction, unit: "мм" });
+  if (!measurement) return [];
+  // Do not turn an accepted boundary into a violation through floating-point subtraction.
+  if (verdict === "ok") measurement.relativeDeviation = Math.min(1, measurement.relativeDeviation);
+  return [measurement];
 }
+
 function extractReinfMeasurements(check) {
-  const results = [];
-  for (const item of check.columns || check.beams || check.walls || [check]) {
-    for (const [project, actual, key, label] of [["projStep", "factStep", "step", "Шаг арматуры"], ["projCover", "factCover", "cover", "Защитный слой"], ["projHoopsStep", "factHoopsStep", "hoopsStep", "Шаг хомутов"]]) {
-      const result = confirmedMetric(check, item, project, actual, key, label, "Армирование");
-      if (result) results.push(result);
-    }
-  }
-  return results;
+  if (!currentAssessmentStatus(check)) return [];
+  const scope = reinforcementScope(check);
+  return (check.columns || check.beams || check.walls || [check]).flatMap(item =>
+    reinforcementReadings(item, check.acceptanceCriteria, scope).flatMap(({ p, a, basis, key, name, verdict }) =>
+      key === "diameter" ? [] : confirmedMetric(check, p, a, basis, key, name, "Армирование", verdict)));
 }
 
 function extractGeomMeasurements(check) {
-  const results = [];
-  const rows = [check, ...(check.columns || []), ...(check.walls || []), ...(check.beams || []), ...(check.stairs || [])];
-  for (const row of rows) {
-    for (const [key, dimensions] of Object.entries(row.physicalDimensions || {}) as Array<[string, Record<string, unknown>]>) {
-      const result = confirmedMetric(check, dimensions, "project", "actual", "dimensions", key, "Геометрия");
-      if (result) results.push(result);
-    }
-    for (const [project, actual, key] of [["projPlateHeight", "factPlateHeight", "thickness"], ["projThick", "factThick", "thickness"], ["projSize1", "factSize1", "section"], ["projSize2", "factSize2", "section"], ["projBeamWidth", "factBeamWidth", "section"], ["projBeamHeight", "factBeamHeight", "section"], ["projFlightWidth", "factFlightWidth", "dimensions"], ["projStepHeight", "factStepHeight", "step"], ["projStepWidth", "factStepWidth", "step"]]) {
-      const result = confirmedMetric(check, row, project, actual, key, key, "Геометрия");
-      if (result) results.push(result);
-    }
-  }
-  return results;
+  if (!currentAssessmentStatus(check)) return [];
+  return evaluateGeometryCheck(check).measurements.flatMap(({ project, actual, criteria, key, label, status }) =>
+    confirmedMetric(check, project, actual, criteria, key, label, "Геометрия", status));
 }
 
 export function calculateProjectAnalytics(project, sources) {

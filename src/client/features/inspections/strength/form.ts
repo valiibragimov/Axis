@@ -1,3 +1,4 @@
+import { strengthResultText } from "./result-text.js";
 import { t } from "../../../shared/i18n/index.js";
 import { parseSimpleStrengthAxes } from "./bim-selection.js";
 import {
@@ -581,7 +582,7 @@ export function createStrengthForm({
     if (dom.result) {
       const evaluation = evaluateStrengthCheck(check);
       dom.result.className = evaluation.status === "ok" ? "result ok" : "result";
-      dom.result.textContent = evaluation.summaryText;
+      dom.result.textContent = strengthResultText(check);
       dom.result.style.display = "block";
     }
     restoreAssessment(check);

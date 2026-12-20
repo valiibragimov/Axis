@@ -1,3 +1,4 @@
+import { measurementNumber as numericValue } from "../acceptance.js";
 import { normalizeConstructionKey } from "../../../app/construction.js";
 import { getInspectionStatus } from "../../../app/inspection-registry.js";
 import type {
@@ -7,14 +8,6 @@ import type {
   StrengthResultSeries
 } from "./types.js";
 
-function numericValue(value: unknown) {
-  if (value === null || value === undefined || value === "") return null;
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : null;
-  }
-  const parsed = Number(String(value).trim().replace(",", "."));
-  return Number.isFinite(parsed) ? parsed : null;
-}
 
 export function parseConcreteStrengthValue(value: unknown) {
   if (!value) return null;
@@ -25,7 +18,7 @@ export function parseConcreteStrengthValue(value: unknown) {
   const normalized = String(value).trim();
   const classMatch = normalized.match(/^[BВ](\d+(?:[.,]\d+)?)(?:\([MМ]\d+\))?$/iu);
   const classValue = classMatch?.[1];
-  if (classValue) return Number(classValue.replace(",", "."));
+  if (classValue) return numericValue(classValue);
 
   // A historical M grade cannot be converted into an acceptance class by a fixed ratio.
   return null;
@@ -45,13 +38,16 @@ export function evaluateStrengthCheck(check: Partial<StrengthCheckRecord>): Stre
   const hasActual = actual != null && actual > 0;
   const hasRequiredData = markValue != null && markValue > 0 && days != null && days > 0;
   const confirmed = applicable && hasRequiredData && hasActual && assessment?.confirmed === true &&
-    !!assessment.reference?.trim() && !!assessment.responsible?.trim() &&
+    typeof assessment.reference === "string" && !!assessment.reference.trim() &&
+    typeof assessment.responsible === "string" && !!assessment.responsible.trim() &&
     /^\d{4}-\d{2}-\d{2}$/u.test(assessment.date || "") && Number.isFinite(Date.parse(assessment.date)) && new Date(assessment.date).toISOString().slice(0, 10) === assessment.date &&
     ["conforms", "nonconforms"].includes(assessment.verdict || "");
   const isCompliant = confirmed ? assessment?.verdict === "conforms" : null;
   return {
     status: isCompliant == null ? "empty" : isCompliant ? "ok" : "exceeded",
-    summaryText: isCompliant == null ? "Требует проверки" : isCompliant ? "в норме" : "превышено",
+    summaryText: !applicable ? "Не применимо" : !hasRequiredData || !hasActual ? "Недостаточно данных" :
+      isCompliant == null ? "Измерено без нормативной оценки" : isCompliant ? "Соответствует" : "Не соответствует",
+    applicable,
     markValue, days, actual, normativeStrength: null, hasRequiredData, hasActual, isCompliant,
     normativePercent: null,
     actualPercent: markValue && actual != null ? actual / markValue * 100 : null

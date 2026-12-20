@@ -1,3 +1,4 @@
+import { strengthResultText } from "./result-text.js";
 import type { LinkedJournalWrite } from "../../../types/module-records.js";
 import { inspectionMetadata, setInspectionHistoryMetadata } from "../inspection-form.js";
 import { markInspectionMode, canReplaceInspection, focusInspectionMode, startNewInspection, serializeInspectionSave } from "../inspection-form.js";
@@ -94,16 +95,6 @@ function escapeHtml(value: unknown) {
     .replace(/'/g, "&#39;");
 }
 
-function formatNodeValue(value: unknown, unit = "") {
-  if (value === null || value === undefined || value === "") return "—";
-  const numericValue =
-    typeof value === "number" ? value : Number.parseFloat(String(value));
-  if (!Number.isFinite(numericValue)) return "—";
-  const rounded = Math.round(numericValue * 10) / 10;
-  const formatted =
-    rounded % 1 === 0 ? rounded.toString() : rounded.toFixed(1);
-  return formatted + (unit ? ` ${unit}` : "");
-}
 
 function buildDeleteButton(title: string) {
   const safeTitle = escapeHtml(title);
@@ -234,12 +225,14 @@ export function createStrengthActions({
       }
 
       const evaluation = evaluateStrengthCheck(check);
-      const statusTag =
-        evaluation.status === "exceeded"
-          ? '<span class="tag bad" data-i18n="saved_exceeded">превышено</span>'
-          : evaluation.status === "ok"
-            ? '<span class="tag ok" data-i18n="saved_ok">в норме</span>'
-            : check.labReadings?.length ? `<span class="tag">${t("assessment_pending")}</span>` : '<span class="tag" data-i18n="saved_empty">не заполнено</span>';
+      const measured = evaluation.applicable && evaluation.hasActual && evaluation.hasRequiredData && evaluation.isCompliant == null;
+      const label = !evaluation.applicable ? "inspection_not_applicable" : measured ? "inspection_unrated" :
+        evaluation.status === "ok" ? "saved_ok" : evaluation.status === "exceeded" ? "engineering_nonconforms" : "saved_empty";
+      const tone = evaluation.status === "exceeded" ? "bad" : evaluation.status === "ok" ? "ok" : "";
+      const statusTag = `<span class="tag ${tone}" data-i18n="${label}">${t(label)}</span>`;
+      const facts = [check.mark, evaluation.days ? evaluation.days + " " + t("strength_days") : "",
+        evaluation.hasActual ? evaluation.actual + " " + t("strength_mpa") : "",
+        evaluation.isCompliant != null ? check.assessment?.reference : ""].filter(Boolean);
       const row = dom.document.createElement("div");
       row.className = "node node-enhanced node-card-compact";
       row.dataset.id = id;
@@ -255,32 +248,14 @@ export function createStrengthActions({
               ${buildDeleteButton("Удалить проверку")}
             </div>
           </div>
-          <div class="node-data">
-            <div class="node-data-row">
-              <span class="node-label" data-i18n="saved_class">Класс/Марка:</span>
-              <span class="node-values"><strong>${check.mark ? escapeHtml(check.mark) : "—"}</strong></span>
-            </div>
-            <div class="node-data-row">
-              <span class="node-label" data-i18n="saved_days">Дней:</span>
-              <span class="node-values">${escapeHtml(check.days ?? "—")}</span>
-            </div>
-            <div class="node-data-row">
-              <span class="node-label" data-i18n="saved_actual_strength">Факт. прочность:</span>
-              <span class="node-values"><strong>${formatNodeValue(check.actual, "МПа")}</strong></span>
-            </div>
-            ${
-              check.floor
-                ? `<div class="node-data-row"><span class="node-label" data-i18n="saved_floor">Этаж:</span><span class="node-values">${escapeHtml(check.floor)}</span></div>`
-                : ""
-            }
-          </div>
+          <div class="node-data"><span class="node-values">${escapeHtml(facts.join(" · "))}</span></div>
         </div>
       `;
       setupNodeCardInteractions(row, {
         onOpen: () => loadCheck(id),
         onDelete: async () => { await deleteCheck(id); }
       });
-      setInspectionHistoryMetadata(row, check, evaluation.status, "strength");
+      setInspectionHistoryMetadata(row, check, measured ? "measured" : evaluation.status, "strength");
       fragment.appendChild(row);
     });
     list.appendChild(fragment);
@@ -310,9 +285,7 @@ export function createStrengthActions({
     if (dom.result) {
       dom.result.style.display = "block";
       dom.result.className = evaluation.status === "ok" ? "result ok" : "result";
-      dom.result.textContent = evaluation.isCompliant == null
-        ? t(evaluation.hasActual && evaluation.hasRequiredData ? "inspection_strength_pending" : "inspection_strength_measurements_missing")
-        : `${t(evaluation.isCompliant ? "engineering_conforms" : "engineering_nonconforms")} · ${t("inspection_strength_basis")} — ${draft.assessment?.reference}`;
+      dom.result.textContent = strengthResultText(draft);
     }
     inspectionState.strength = evaluation.isCompliant === true;
     inspectionChecked.strength = evaluation.isCompliant != null;
@@ -377,7 +350,7 @@ export function createStrengthActions({
           ...(journalPayload || {
             module: "Прочность", status: "pending", evaluationSchemaVersion: 2,
             context: buildStrengthJournalContext(data),
-            details: t(evaluation.hasActual && evaluation.hasRequiredData ? "inspection_strength_pending" : "inspection_strength_measurements_missing"), sourceId: finalId, construction: data.construction
+            details: strengthResultText(data), sourceId: finalId, construction: data.construction
           }),
           projectId, sourceRecord: data, commitInspection
         });

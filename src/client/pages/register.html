@@ -36,26 +36,22 @@
             <h1 class="auth-product">Axis</h1>
                 </div>
             </div>
-            <p class="auth-description">
-                Единая рабочая среда для контроля проектов, фиксации замечаний и ведения строительного надзора.
-            </p>
-            <p class="auth-context">Объекты · Проверки · BIM / IFC<br>От измерения до приёмки конструкции.</p>
+            <p class="auth-description">Ведите журнал проверок, сверяйте замеры с проектом и готовьте отчёты по объектам.</p>
         </div>
 
         <div class="auth-panel">
             <div class="auth-heading">
                 <h2 class="auth-title">Создать аккаунт</h2>
-                <p>Начните вести строительный контроль в одной системе.</p>
             </div>
 
             <div class="auth-field">
-                <label class="auth-label" for="registerEmail">Email</label>
+                <label class="auth-label" for="registerEmail">Электронная почта</label>
                 <input
                     id="registerEmail"
                     class="auth-input"
                     type="email"
                     placeholder="name@company.ru"
-                    autocomplete="email"
+                    autocomplete="username" required aria-describedby="authMessage"
                     inputmode="email"
                     spellcheck="false"
                 >
@@ -68,8 +64,8 @@
                         id="registerPassword"
                         class="auth-input"
                         type="password"
-                        placeholder="Не менее 6 символов"
-                        minlength="6" aria-describedby="registerPasswordHint"
+                        placeholder="Придумайте пароль"
+                        required minlength="6" aria-describedby="registerPasswordHint authMessage"
                         autocomplete="new-password"
                     >
 
