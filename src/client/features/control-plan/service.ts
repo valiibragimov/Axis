@@ -272,6 +272,11 @@ function getRecordContext(record: Record<string, unknown>) {
       record.formworkElementName ??
       ""
   );
+  // Age identifies a reading, not a separate structural element.
+  if (explicitContext && getRecordModuleKey(record) === "strength") {
+    const location = explicitContext.replace(/,\s*день=\d+(?:[.,]\d+)?$/iu, "").trim();
+    return decodeSourceContext(location, constructionKey) || location;
+  }
   if (explicitContext) return decodeSourceContext(explicitContext, constructionKey) || explicitContext;
   return decodeSourceContext(record.sourceId, constructionKey);
 }
@@ -434,6 +439,9 @@ function buildTask(
     status = "issue_open";
   } else if (unresolvedRecords.length > 0) {
     status = "deviation";
+  } else if (module.key === "strength" && moduleRecords.some(record => !resolveRecordStatus(record))) {
+    // One laboratory verdict cannot stand in for other ages without a verdict.
+    status = "required";
   } else if (exceededCount > 0) {
     status = "resolved";
   } else if (okCount > 0) {

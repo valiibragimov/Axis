@@ -9238,6 +9238,14 @@ body.home-page #sectionSummary .summary-module-stat {
   background: transparent;
 }
 
+body.home-page #sectionSummary .summary-module-stat--measured {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+body.home-page #sectionSummary .summary-workspace-nav[hidden],
 body.home-page #sectionSummary .summary-module-stat--wide {
   display: none;
 }

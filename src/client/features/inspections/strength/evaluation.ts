@@ -47,6 +47,7 @@ export function evaluateStrengthCheck(check: Partial<StrengthCheckRecord>): Stre
     status: isCompliant == null ? "empty" : isCompliant ? "ok" : "exceeded",
     summaryText: !applicable ? "Не применимо" : !hasRequiredData || !hasActual ? "Недостаточно данных" :
       isCompliant == null ? "Измерено без нормативной оценки" : isCompliant ? "Соответствует" : "Не соответствует",
+    measuredOnly: applicable && hasRequiredData && hasActual && !confirmed,
     applicable,
     markValue, days, actual, normativeStrength: null, hasRequiredData, hasActual, isCompliant,
     normativePercent: null,

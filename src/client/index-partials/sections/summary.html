@@ -116,19 +116,13 @@
         <div class="summary-content-row">
           <div class="summary-workspace-card">
             <div class="summary-workspace-header">
-              <div class="summary-workspace-copy">
-                <h3 class="summary-workspace-title">Формирование итогового заключения</h3>
-                <p class="summary-workspace-description">
-                  Центральная рабочая зона для генерации текста заключения, просмотра аналитики и выпуска итогового документа.
-                </p>
-              </div>
               <div class="summary-meta-strip" aria-label="Метаданные итогового заключения">
                 <div class="summary-meta-item">
                   <span class="summary-meta-label">Объект</span>
                   <span class="summary-meta-value" id="summaryParamProject">—</span>
                 </div>
                 <div class="summary-meta-item">
-                  <span class="summary-meta-label">Дата</span>
+                  <span class="summary-meta-label">Дата формирования</span>
                   <span class="summary-meta-value" id="summaryParamDate">—</span>
                 </div>
                 <div class="summary-meta-item summary-meta-item--engineer">
@@ -143,15 +137,15 @@
                 <span class="lg-btn__label">Сформировать</span>
                 <span class="lg-btn__glow" aria-hidden="true"></span>
               </button>
-              <button id="btnSummaryCopy" class="btn-small btn-secondary lg-btn lg-btn--pill">
+              <button id="btnSummaryCopy" disabled class="btn-small btn-secondary lg-btn lg-btn--pill">
                 <span class="lg-btn__label">Скопировать текст</span>
                 <span class="lg-btn__glow" aria-hidden="true"></span>
               </button>
-              <button id="btnSummaryExportPdf" class="btn-small btn-secondary lg-btn lg-btn--pill">
+              <button id="btnSummaryExportPdf" disabled class="btn-small btn-secondary lg-btn lg-btn--pill">
                 <span class="lg-btn__label">Экспорт PDF</span>
                 <span class="lg-btn__glow" aria-hidden="true"></span>
               </button>
-              <button id="btnSummaryClear" class="btn-small btn-secondary lg-btn lg-btn--pill">
+              <button id="btnSummaryClear" disabled class="btn-small btn-secondary lg-btn lg-btn--pill">
                 <span class="lg-btn__label">Очистить</span>
                 <span class="lg-btn__glow" aria-hidden="true"></span>
               </button>
@@ -159,7 +153,7 @@
                 <span class="lg-btn__label">DEBUG: Пересчитать итог</span>
                 <span class="lg-btn__glow" aria-hidden="true"></span>
               </button>
-              <div class="summary-workspace-nav" aria-label="Навигация по слайдам заключения">
+              <div class="summary-workspace-nav" hidden aria-label="Навигация по слайдам заключения">
                 <button id="summaryWorkspacePrev" class="analytics-nav-btn summary-workspace-nav-btn" type="button" aria-label="Предыдущий слайд">‹</button>
                 <span id="summaryWorkspaceIndicator" class="analytics-page-indicator summary-workspace-indicator">1 / 1</span>
                 <button id="summaryWorkspaceNext" class="analytics-nav-btn summary-workspace-nav-btn" type="button" aria-label="Следующий слайд">›</button>
@@ -168,14 +162,6 @@
             <div class="summary-workspace-carousel" id="summaryWorkspaceCarousel" tabindex="0" role="region" aria-label="Итоговое заключение" data-i18n-aria="summary">
               <div class="summary-workspace-track" id="summaryWorkspaceTrack">
                 <section class="summary-workspace-page summary-workspace-page--report">
-                  <div class="summary-stage-header">
-                    <div>
-                      <h4 class="summary-stage-title">Формирование заключения</h4>
-                      <p class="summary-stage-description">
-                        Основной рабочий лист для генерации итогового текста и выпуска документа.
-                      </p>
-                    </div>
-                  </div>
                   <div class="summary-text-content" id="summaryTextContent">
                     <div class="summary-text-placeholder">
                       Нет сохранённых проверок для формирования итога.

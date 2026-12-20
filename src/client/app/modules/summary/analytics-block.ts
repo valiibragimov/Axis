@@ -256,7 +256,7 @@ function renderCurrentProject(ui, currentProject) {
     ? (currentProject.qualityScopeLabel ? `${currentProject.qualityScopeLabel}. ` : "") + getQualityInterpretation(currentProject.qualityIndex)
     : "По выбранному объекту пока недостаточно замеров.";
 
-  ui.meanDeviation.textContent = formatPercent(currentProject.meanDeviationPercent, 1);
+  ui.meanDeviation.textContent = currentProject.meanDeviationPercent == null ? "Нет данных" : formatPercent(currentProject.meanDeviationPercent, 1);
   ui.measurementsCount.textContent = `Измерений: ${currentProject.measurementCount} • Проверок: ${currentProject.inspectionsCount || 0}`;
 
   ui.complianceRate.textContent = formatPercent(currentProject.compliancePercent, 1);
@@ -264,11 +264,17 @@ function renderCurrentProject(ui, currentProject) {
     ? `${currentProject.inToleranceCount} из ${currentProject.measurementCount} в допуске`
     : "Нет данных для расчёта";
 
+  if (currentProject.unscaledCount) {
+    ui.complianceNote.textContent += `. Превышений при нулевом пределе: ${currentProject.unscaledCount}. В статистике относительных отклонений они не учитываются.`;
+  }
   ui.statMean.textContent = formatPercent(currentProject.meanDeviationPercent, 1);
   ui.statMedian.textContent = formatPercent(currentProject.medianDeviationPercent, 1);
   ui.statStdDev.textContent = formatPercent(currentProject.stdDeviationPercent, 1);
   ui.statCv.textContent = formatNumber(currentProject.cv, 2);
 
+  if (currentProject.meanDeviationPercent == null) {
+    for (const el of [ui.statMean, ui.statMedian, ui.statStdDev, ui.statCv]) el.textContent = "Нет данных";
+  }
   const syncMetricTooltip = (key, text) => {
     const tooltipButton = document.querySelector(`[data-tooltip-key="${key}"]`);
     if (!tooltipButton) return;
@@ -333,9 +339,9 @@ function buildSmartRecommendations(project) {
 
   if (exceededRows.length > 0) {
     const top = exceededRows[0];
-    const deviationToToleranceRatio = Number(top.relativeDeviation).toFixed(1);
+    const deviationText = top.relativeDeviation == null ? "нарушен нулевой предел" : `отклонение превышает допуск в ${top.relativeDeviation.toFixed(1)} раз`;
     recommendations.push(
-      `Модуль «${top.module}», конструкция «${top.construction}»: отклонение превышает допуск в ${deviationToToleranceRatio} раз по параметру «${top.parameterName}» — ${getRecommendationAction(top.module, top.construction)}`
+      `Модуль «${top.module}», конструкция «${top.construction}»: ${deviationText} по параметру «${top.parameterName}» — ${getRecommendationAction(top.module, top.construction)}`
     );
   }
 
@@ -453,7 +459,7 @@ function buildDrilldownDetailsHtml(currentProject, mode, selectedLabel) {
       ${topExceeded.map((item) => `
         <li>
           <strong>${escapeHtml(item.parameterName)}</strong>
-          <span>${escapeHtml(item.module)} / ${escapeHtml(item.construction)} • ${item.relativeDeviation <= 1
+          <span>${escapeHtml(item.module)} / ${escapeHtml(item.construction)} • ${item.relativeDeviation == null ? "нарушен нулевой предел" : item.relativeDeviation <= 1
             ? `в допуске (${formatPercent(item.relativeDeviation * 100, 1)})`
             : `превышает допуск в ${item.relativeDeviation.toFixed(1)} раз`}</span>
         </li>
@@ -868,7 +874,7 @@ function renderProjectsTable(ui, projects, currentProjectId, selectedProjectId) 
     if (isSelected) rowNotes.push("<span class=\"analytics-selected-note\">(выбран)</span>");
     if (isCurrent) rowNotes.push("<span class=\"analytics-current-note\">(текущий)</span>");
     const notesHtml = rowNotes.length > 0 ? ` ${rowNotes.join(" ")}` : "";
-    const deviation = project.hasData ? formatPercent(project.meanDeviationPercent, 1) : "—";
+    const deviation = project.hasData && project.meanDeviationPercent != null ? formatPercent(project.meanDeviationPercent, 1) : "—";
     const compliance = project.hasData ? formatPercent(project.compliancePercent, 1) : "—";
 
     return `
@@ -983,7 +989,7 @@ function renderContractors(ui, contractors, selectedProject = null) {
         <div class="analytics-contractor-stats">
           <span>Количество объектов: ${contractor.objectsCount}</span>
           <span>Измерений: ${contractor.totalMeasurements}</span>
-          <span>Ср. отклонение: ${formatPercent(contractor.avgMeanDeviationPercent, 1)}</span>
+          <span>Ср. отклонение: ${contractor.avgMeanDeviationPercent == null ? "Нет данных" : formatPercent(contractor.avgMeanDeviationPercent, 1)}</span>
           <span>Соответствие нормам: ${formatPercent(contractor.avgCompliancePercent, 1)}</span>
           <span>Индекс качества: ${formatNumber(contractor.avgQualityIndex, 1)}</span>
           <span>Достоверность: ${contractor.confidence}</span>
@@ -1323,7 +1329,8 @@ async function exportAnalyticsPdf() {
       drawWrapped(`Индекс качества: ${formatNumber(selectedProject.qualityIndex, selectedProject.qualityScopeLabel ? 4 : 1)} (${selectedProject.grade})`);
       if (selectedProject.qualityScopeLabel) drawWrapped(`Область оценки: ${selectedProject.qualityScopeLabel}`);
       drawWrapped(`Интерпретация: ${getQualityInterpretation(selectedProject.qualityIndex)}`);
-      drawWrapped(`Среднее отклонение: ${formatPercent(selectedProject.meanDeviationPercent, 1)}`);
+      if (selectedProject.unscaledCount) drawWrapped(`Превышений при нулевом пределе: ${selectedProject.unscaledCount}. Исключены из статистики относительных отклонений.`);
+      drawWrapped(`Среднее отклонение: ${selectedProject.meanDeviationPercent == null ? "Нет данных" : formatPercent(selectedProject.meanDeviationPercent, 1)}`);
       drawWrapped(`Соответствие нормам: ${formatPercent(selectedProject.compliancePercent, 1)} (${selectedProject.inToleranceCount} из ${selectedProject.measurementCount})`);
       drawWrapped(`Проверок: ${selectedProject.inspectionsCount}; замеров: ${selectedProject.measurementCount}`);
 
@@ -1494,7 +1501,7 @@ function renderProjectsChart(ui, rankedProjects, currentProjectId) {
 
   const labels = rankedProjects.map((project) => project.projectName);
   const rawData = rankedProjects.map((project) => project.meanDeviationPercent);
-  const data = rawData.map((value) => (value <= 0 ? 0.0001 : value));
+  const data = rawData.map((value) => value == null ? null : (value <= 0 ? 0.0001 : value));
   const colors = rankedProjects.map((project) =>
     project.projectId === currentProjectId ? "#2196F3" : "#64748b"
   );
@@ -1591,7 +1598,7 @@ function renderDistributionChart(ui, currentProject) {
   distributionChart = new globalThis.Chart(ui.distributionCanvas, {
     type: "bar",
     data: {
-      labels: ["В допуске", "Малые", "Крупные", "Критические"],
+      labels: ["В допуске", "Малые", "Крупные", "Критические", ...(currentProject.unscaledCount ? ["Нулевой предел"] : [])],
       datasets: [
         {
           label: "Количество измерений",
@@ -1599,9 +1606,10 @@ function renderDistributionChart(ui, currentProject) {
             currentProject.inToleranceCount,
             currentProject.smallCount,
             currentProject.largeCount,
-            currentProject.criticalCount
+            currentProject.criticalCount,
+            ...(currentProject.unscaledCount ? [currentProject.unscaledCount] : [])
           ],
-          backgroundColor: ["#22c55e", "#eab308", "#f97316", "#ef4444"],
+          backgroundColor: ["#22c55e", "#eab308", "#f97316", "#ef4444", "#b91c1c"],
           borderRadius: 8,
           barThickness: 24,
           maxBarThickness: 28

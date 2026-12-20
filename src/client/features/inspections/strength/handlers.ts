@@ -3,7 +3,6 @@ import type { LinkedJournalWrite } from "../../../types/module-records.js";
 import { inspectionMetadata, setInspectionHistoryMetadata } from "../inspection-form.js";
 import { markInspectionMode, canReplaceInspection, focusInspectionMode, startNewInspection, serializeInspectionSave } from "../inspection-form.js";
 import { t } from "../../../shared/i18n/index.js";
-import { getConstructionLabel } from "../../../app/construction.js";
 import { setupNodeCardInteractions } from "../../../app/ui/node-card-interactions.js";
 import {
   buildStrengthJournalContext,
@@ -194,38 +193,12 @@ export function createStrengthActions({
       return;
     }
 
-    const entries = Array.from(state.checks.entries()).sort((left, right) => {
-      const leftConstruction = String(left[1].construction || "");
-      const rightConstruction = String(right[1].construction || "");
-      const byConstruction = leftConstruction.localeCompare(
-        rightConstruction,
-        "ru",
-        { sensitivity: "base" }
-      );
-      if (byConstruction !== 0) return byConstruction;
-      return Number(right[1].createdAt || 0) - Number(left[1].createdAt || 0);
-    });
+    const entries = Array.from(state.checks.entries()).sort((left, right) =>
+      Number(right[1].createdAt || 0) - Number(left[1].createdAt || 0));
     const fragment = dom.document.createDocumentFragment();
-    let currentGroup = "";
-
     entries.forEach(([id, check]) => {
-      const groupLabel = String(
-        check.constructionLabel ||
-          getConstructionLabel(
-            check.construction,
-            String(check.construction || "Без конструкции")
-          )
-      );
-      if (groupLabel !== currentGroup) {
-        currentGroup = groupLabel;
-        const header = dom.document.createElement("div");
-        header.className = "caption strength-group-title";
-        header.textContent = `Конструкция: ${groupLabel}`;
-        fragment.appendChild(header);
-      }
-
       const evaluation = evaluateStrengthCheck(check);
-      const measured = evaluation.applicable && evaluation.hasActual && evaluation.hasRequiredData && evaluation.isCompliant == null;
+      const measured = evaluation.measuredOnly;
       const label = !evaluation.applicable ? "inspection_not_applicable" : measured ? "inspection_unrated" :
         evaluation.status === "ok" ? "saved_ok" : evaluation.status === "exceeded" ? "engineering_nonconforms" : "saved_empty";
       const tone = evaluation.status === "exceeded" ? "bad" : evaluation.status === "ok" ? "ok" : "";
@@ -323,7 +296,7 @@ export function createStrengthActions({
     const provisionalId = existingId || crypto.randomUUID();
     const data = { ...form.readCheck(existing), ...inspectionMetadata("strength", existing) };
     const evaluation = evaluateStrengthCheck(data);
-    data.status = evaluation.status;
+    data.status = evaluation.measuredOnly ? "measured" : evaluation.status;
     data.summaryText = evaluation.summaryText;
     data.lastMsg = dom.result?.innerHTML || "";
     data.projectId = projectId;
@@ -348,7 +321,7 @@ export function createStrengthActions({
         });
         const journalId = await upsertJournalEntry({
           ...(journalPayload || {
-            module: "Прочность", status: "pending", evaluationSchemaVersion: 2,
+            module: "Прочность", status: evaluation.measuredOnly ? "measured" : "pending", evaluationSchemaVersion: 2,
             context: buildStrengthJournalContext(data),
             details: strengthResultText(data), sourceId: finalId, construction: data.construction
           }),
