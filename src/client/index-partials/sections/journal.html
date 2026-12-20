@@ -21,6 +21,7 @@
           <div class="journal-status-filters" id="journalStatusFilters" role="group" aria-label="Фильтр по статусу">
             <button type="button" class="journal-filter-btn is-active" data-status-filter="all" aria-pressed="true" data-i18n="allResults">Все</button>
             <button type="button" class="journal-filter-btn" data-status-filter="exceeded" aria-pressed="false" data-i18n="deviations">Нарушения</button>
+            <button type="button" class="journal-filter-btn" data-status-filter="measured" aria-pressed="false" data-i18n="inspection_measured">Измерено</button>
             <button type="button" class="journal-filter-btn" data-status-filter="pending" aria-pressed="false" data-i18n="assessment_pending">Нет заключения</button>
             <button type="button" class="journal-filter-btn" data-status-filter="ok" aria-pressed="false" data-i18n="withinLimits">В норме</button>
           </div>
@@ -34,7 +35,7 @@
               <strong id="journalStatExceeded">0</strong>
             </span>
             <span class="journal-mini-analytics-item" hidden>
-              <span data-i18n="cushion_plan_only_report">Плановые измерения без оценки</span>
+              <span data-i18n="inspection_unrated">Измерено без нормативной оценки</span>
               <strong id="journalStatMeasured">0</strong>
             </span>
           </div>

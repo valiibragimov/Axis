@@ -878,14 +878,17 @@
   [data-inspection-mode="saved"] .inspection-mode > [data-mode="saved"] { display: block; }
   .inspection-history-filters {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
     gap: .75rem;
     margin-block-end: 1rem;
   }
-  .inspection-history-filters label { display: grid; gap: .25rem; }
+  .inspection-history-filters label { display: grid; min-width: 0; gap: .25rem; }
+  .inspection-history-filters :is(input, select) { min-width: 0; text-overflow: ellipsis; }
+  .node-card-compact .node-header { gap: .375rem; margin-bottom: .375rem; }
+  .node-card-compact .node-title { flex-basis: 100%; }
   .inspection-history-filters :is(input, select) { width: 100%; min-height: 2.5rem; }
   .inspection-history-meta { font-size: .875rem; font-weight: 400; font-variant-numeric: tabular-nums; }
-  [data-inspection-status][hidden], [data-inspection-no-matches][hidden], .strength-group-title[hidden] { display: none; }
+  [data-inspection-status][hidden], [data-inspection-no-matches][hidden] { display: none; }
 }
 @layer design {
   .inspection-history-edit {

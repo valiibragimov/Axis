@@ -46,6 +46,7 @@ export function setupNodeCardInteractions(
     openButton.type = "button";
     openButton.className = "node-open-button";
     if (title) {
+      title.querySelector(".node-icon")?.remove();
       openButton.textContent = title.textContent?.trim() || "—";
       title.textContent = "";
       title.append(openButton);

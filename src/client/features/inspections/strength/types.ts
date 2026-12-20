@@ -65,6 +65,7 @@ export interface StrengthCheckRecord
 }
 
 export interface StrengthEvaluation {
+  measuredOnly: boolean;
   applicable: boolean;
   status: StrengthStatus;
   summaryText: string;

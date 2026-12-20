@@ -391,7 +391,10 @@ export function createStrengthForm({
   function restoreAssessment(check: StrengthCheckRecord) {
     const readings = check.labReadings || [];
     const field = dom.document.getElementById("strengthLabReadings") as HTMLTextAreaElement | null;
-    if (field) field.value = readings.join("; ");
+    if (field) {
+      field.value = readings.join("; ");
+      if (field.parentElement) field.parentElement.hidden = !readings.length;
+    }
     const summary = dom.document.getElementById("strengthLabReadingsSummary");
     if (summary) summary.textContent = readings.length ? t("lab_readings_summary", { count: readings.length, mean: new Intl.NumberFormat(dom.document.documentElement.lang || "ru", { minimumFractionDigits: 6, maximumFractionDigits: 6 }).format(readings.reduce((sum, value) => sum + value, 0) / readings.length) }) : "";
 

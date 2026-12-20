@@ -179,7 +179,8 @@ export function setInspectionHistoryMetadata(row: HTMLElement, record: Inspectio
   const timestamp = record.createdAt;
   const time = timestamp && typeof timestamp === "object" && "toMillis" in timestamp && typeof timestamp.toMillis === "function"
     ? Number(timestamp.toMillis()) : Number(timestamp);
-  const currentText = row.textContent?.replace(/\s+/g, " ").trim().toLowerCase() || "";
+  const currentText = Array.from(row.querySelectorAll(".node-title, .node-data > .node-data-row"))
+    .map(element => element.textContent).join(" ").replace(/\s+/g, " ").trim().toLowerCase() || "";
   const kind = section === "geo" ? (record.construction === "soil_cushion"
     ? (record.measurementScope === "height" ? "cushion_height" : "cushion_plan")
     : (record.measurementScope === "height" ? "history_bearing_level" : "history_coordinates")) :
@@ -194,7 +195,7 @@ export function setInspectionHistoryMetadata(row: HTMLElement, record: Inspectio
   const origin = record.repeatOf ? t("history_repeat") : record.repeatOf === null ? t("history_primary") : "";
   const meta = row.ownerDocument.createElement("div");
   meta.className = "inspection-history-meta";
-  const parts = [...new Set([construction, category, floor, location, date].filter(value => value && !currentText.includes(value.toLowerCase())))];
+  const parts = [...new Set([construction || category, floor, location, date].filter(value => value && !currentText.includes(value.toLowerCase())))];
   meta.textContent = [t(kind), ...parts, origin].filter(Boolean).join(" · ");
   const button = title.querySelector(".node-open-button");
   if (button) button.setAttribute("aria-label", [button.textContent?.trim(), meta.textContent].filter(Boolean).join(" · "));
@@ -228,15 +229,6 @@ export function bindInspectionForms() {
         row.hidden = Boolean((status.value && row.dataset.inspectionStatus !== status.value) ||
           (query && !row.textContent?.toLocaleLowerCase().includes(query)));
         if (!row.hidden) matches++;
-      }
-      for (const heading of list.querySelectorAll<HTMLElement>(":scope > .strength-group-title")) {
-        let row = heading.nextElementSibling;
-        let hasVisibleRow = false;
-        while (row instanceof HTMLElement && row.dataset.inspectionStatus) {
-          hasVisibleRow ||= !row.hidden;
-          row = row.nextElementSibling;
-        }
-        heading.hidden = !hasVisibleRow;
       }
       empty.hidden = rows === 0 || matches > 0;
     };
