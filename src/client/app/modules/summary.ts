@@ -1,3 +1,4 @@
+import { localInspectionDate } from "../../features/inspections/normative-rules.js";
 import { t } from "../../shared/i18n/index.js";
 import { inspectionComment } from "../../features/inspections/inspection-form.js";
 import { currentAssessmentStatus } from "../../features/inspections/assessment-status.js";
@@ -275,6 +276,7 @@ async function syncSummaryWorkspacePager() {
   if (ui.prevBtn) ui.prevBtn.disabled = summaryWorkspacePage <= 0;
   if (ui.nextBtn) ui.nextBtn.disabled = summaryWorkspacePage >= totalPages - 1;
   if (ui.indicator) {
+    ui.indicator.parentElement?.toggleAttribute("hidden", totalPages <= 1);
     ui.indicator.textContent = `${summaryWorkspacePage + 1} / ${totalPages}`;
   }
 
@@ -488,7 +490,7 @@ function createSummaryAggregate() {
     geo: { total: 0, exceeded: 0, pending: 0, measured: 0, lastCheckMs: null, ids: new Set() },
     reinforcement: { total: 0, exceeded: 0, pending: 0, lastCheckMs: null, ids: new Set() },
     geometry: { total: 0, exceeded: 0, pending: 0, lastCheckMs: null, ids: new Set() },
-    strength: { total: 0, exceeded: 0, pending: 0, lastCheckMs: null, ids: new Set() }
+    strength: { total: 0, exceeded: 0, pending: 0, measured: 0, lastCheckMs: null, ids: new Set() }
   };
 }
 
@@ -514,9 +516,10 @@ function addRecordToSummaryAggregate(aggregate, moduleKey, record, status, times
   const recordId = getRecordId(record);
   if (recordId && bucket.ids.has(recordId)) return;
   if (recordId) bucket.ids.add(recordId);
-  if (moduleKey === "geo" && (record.checkStatus ?? record.status) === "measured") {
+  if ((moduleKey === "geo" || moduleKey === "strength") && (record.checkStatus ?? record.status) === "measured") {
     bucket.measured += 1;
-    return;
+    // Keep unassessed strength in pending checks so it blocks a positive overall conclusion.
+    if (moduleKey === "geo") return;
   }
 
   bucket.total += 1;
@@ -600,7 +603,28 @@ async function getSummaryStatsFromAnalyticsCurrent(projectId) {
   }
 }
 
+let reportRevision = 0;
+let generatedReport: { projectId: string; text: string; model: ReturnType<typeof buildSummaryReportModel> } | null = null;
+
+function resetReport() {
+  ++reportRevision;
+  generatedReport = null;
+  const content = document.getElementById("summaryTextContent");
+  if (content) {
+    const placeholder = document.createElement("div");
+    placeholder.className = "summary-text-placeholder";
+    placeholder.textContent = "Сформируйте заключение по выбранному объекту.";
+    content.replaceChildren(placeholder);
+  }
+  for (const id of ["btnSummaryCopy", "btnSummaryExportPdf", "btnSummaryClear"]) {
+    const button = document.getElementById(id);
+    if (button instanceof HTMLButtonElement) button.disabled = true;
+  }
+}
+
 function clearSummaryProjectData(projectId) {
+  resetReport();
+  summaryWorkspacePage = 0;
   summaryStatsProjectId = projectId || "";
   summaryStatsByModule = createEmptySummaryStatsByModule();
   summaryStatsSource = "none";
@@ -913,12 +937,11 @@ function updateSummaryTextPlaceholder(geoStatus, reinfStatus, geomStatus, streng
   
   const totalChecks = geoStatus.total + reinfStatus.total + geomStatus.total + strengthStatus.total;
   
-  // Если есть хотя бы одна проверка, обновляем placeholder
-  if (totalChecks > 0) {
-    const placeholder = contentEl.querySelector('.summary-text-placeholder');
-    if (placeholder && placeholder.textContent.includes("Нет сохранённых проверок")) {
-      placeholder.textContent = `Зафиксировано ${totalChecks} проверок. Нажмите «Сформировать», чтобы подготовить итоговое заключение.`;
-    }
+  const placeholder = contentEl.querySelector(".summary-text-placeholder");
+  if (placeholder) {
+    const count = totalChecks + (geoStatus.measured || 0);
+    placeholder.textContent = count ? `Записей по объекту: ${count}. Нажмите «Сформировать», чтобы подготовить заключение.` :
+      "Нет сохранённых проверок для формирования итога.";
   }
 }
 
@@ -959,7 +982,7 @@ function updateModuleCard(moduleName, moduleStatus, moduleKey) {
   const badge = statusEl.querySelector('.summary-status-badge');
   if (badge) {
     badge.className = `summary-status-badge ${moduleStatus.status}`;
-    badge.textContent = formatSummaryStatusBadge(moduleStatus.status);
+    badge.textContent = moduleStatus.measured > 0 && !moduleStatus.total ? t("inspection_measured") : formatSummaryStatusBadge(moduleStatus.status);
   }
   
   // Обновляем статистику с датой последней проверки
@@ -969,7 +992,7 @@ function updateModuleCard(moduleName, moduleStatus, moduleKey) {
     : "Пока не проводилась";
   const safeLastCheckText = safeValue(lastCheckText);
   const safeTotal = formatSummaryMetricValue(moduleStatus.total, hasData, "Пока нет");
-  const safeExceeded = formatSummaryMetricValue(moduleStatus.exceeded, hasData, "Нет данных");
+  const safeExceeded = formatSummaryMetricValue(moduleStatus.exceeded, moduleStatus.total > moduleStatus.pending, "Нет данных");
   const openIssues = Number(moduleStatus.openIssues || 0);
   const resolvedIssues = Number(moduleStatus.resolvedIssues || 0);
   const overdueIssues = Number(moduleStatus.overdueIssues || 0);
@@ -987,8 +1010,8 @@ function updateModuleCard(moduleName, moduleStatus, moduleKey) {
       <strong class="summary-module-stat-value">${safeExceeded}</strong>
     </span>
     ${moduleStatus.measured > 0 ? `
-    <span class="summary-module-stat summary-module-stat--wide">
-      <span class="summary-module-stat-label">${safeValue(t("cushion_plan_only_report"))}</span>
+    <span class="summary-module-stat summary-module-stat--measured">
+      <span class="summary-module-stat-label">${safeValue(t(moduleKey === "geo" ? "cushion_plan_only_report" : "inspection_unrated"))}</span>
       <strong class="summary-module-stat-value">${safeValue(moduleStatus.measured)}</strong>
     </span>` : ""}
     <span class="summary-module-stat summary-module-stat--wide">
@@ -1050,7 +1073,7 @@ function updateSummaryParams() {
   }
   
   if (dateEl) {
-    dateEl.textContent = workspace.dateInput.value || "—";
+    dateEl.textContent = generatedReport?.model.date || localInspectionDate();
   }
   
   if (engineerEl) {
@@ -1064,6 +1087,7 @@ function updateSummaryParams() {
  * @returns {Object} - { text: string (plain text), html: string (HTML) }
  */
 function getModuleReportStatusText(status) {
+  if (status.total === 0 && status.measured > 0) return t("inspection_unrated");
   if (status.total === 0) return "Проверки не выполнялись";
   if (status.openIssues > 0) return "Есть открытые замечания";
   if (status.status === "pending" || status.pending > 0) return t("assessment_pending");
@@ -1090,14 +1114,14 @@ function getReportComments() {
 }
 
 function formatReportMeasurements(measurements: string[]) {
-  return measurements.length ? [t("cushion_plan_only_report"), ...measurements].join("\n") : "";
+  return measurements.length ? [t("inspection_unrated"), ...measurements].join("\n") : "";
 }
 
 function buildSummaryReportModel() {
   const projectMeta = getSelectedProjectMeta();
   const projectNameValue = projectMeta.name || "—";
   const constructionValue = "Все конструкции";
-  const dateValue = workspace.dateInput ? (workspace.dateInput.value || new Date().toISOString().slice(0, 10)) : new Date().toISOString().slice(0, 10);
+  const dateValue = localInspectionDate();
   const engineerValue = projectMeta.engineer || "—";
 
   const geoStatus = getGeoModuleStatus();
@@ -1123,7 +1147,9 @@ function buildSummaryReportModel() {
 
   const basisText = "Заключение сформировано по результатам проверок, выполненных в рамках строительного контроля (технического надзора) по объекту.";
   let conclusionText = "";
-  if (totalChecks === 0) {
+  if (totalChecks === 0 && geoStatus.measured > 0) {
+    conclusionText = "Сохранены измерения без нормативной оценки. Приёмочное заключение не сформировано.";
+  } else if (totalChecks === 0) {
     conclusionText = "Проверки по выбранному разделу не выполнялись. Для формирования окончательного заключения необходимо выполнить строительный контроль по установленному перечню параметров.";
   } else if (blockedConstructions > 0 || missingRequiredChecks > 0) {
     conclusionText = "По плану контроля есть конструкции, которые нельзя принимать без устранения отклонений или выполнения обязательных проверок. Перед окончательной приёмкой требуется закрыть блокирующие пункты ITP и обновить итоговое заключение.";
@@ -1149,8 +1175,13 @@ function buildSummaryReportModel() {
     basisText,
     modules,
     comments: getReportComments(),
-    measurements: [...workspace.nodes.values()].flatMap(record => record.status === "measured" && record.summaryText
-      ? [`${record.location || record.pointLabel || ""} — ${record.summaryText}`] : []),
+    measurements: [
+      ...Array.from(workspace.nodes.values()).flatMap(record => !record.deleted && record.status === "measured" && record.summaryText
+        ? [[record.location || record.pointLabel, record.summaryText].filter(Boolean).join(" — ")] : []),
+      ...Array.from(getStrengthChecks().values()).flatMap(record => !record.deleted && record.status === "measured"
+        ? [["Прочность", record.constructionLabel, record.location || record.marking, record.mark,
+          record.days + " сут.", record.actual + " МПа"].filter(Boolean).join(" · ")] : [])
+    ],
     issues,
     controlPlan,
     missingRequiredChecks,
@@ -1251,7 +1282,7 @@ function buildSummaryReportText() {
   const plainText = lines.join("\n");
   const html = `
     <div class="summary-report-text">
-      <pre style="white-space: pre-wrap; font-family: inherit; line-height: 1.6; color: #e2e8f0;">${escapeHtml(plainText)}</pre>
+      <pre style="white-space: pre-wrap; font-family: inherit; line-height: 1.6; color: inherit;">${escapeHtml(plainText)}</pre>
     </div>
   `;
 
@@ -1383,6 +1414,10 @@ function initSummaryHandlers() {
         }
 
         const contentEl = document.getElementById("summaryTextContent");
+        const projectId = workspace.getProjectId();
+        resetReport();
+        const revision = reportRevision;
+        const current = () => revision === reportRevision && workspace.getProjectId() === projectId;
         const btnCopy = document.getElementById("btnSummaryCopy");
         const btnExportPdf = document.getElementById("btnSummaryExportPdf");
         const currentConstruction = "Все конструкции";
@@ -1395,11 +1430,16 @@ function initSummaryHandlers() {
             btnExportPdf.disabled = true;
           }
 
-          await refreshSummaryStatsFromInspections(workspace.getProjectId());
+          const sources = await updateSummaryModuleCards();
+          if (!current()) return;
+          if (!sources) {
+            showNotification("Данные обновились. Сформируйте заключение ещё раз.", "warning");
+            return;
+          }
 
           const projectMeta = getSelectedProjectMeta();
           const projectNameValue = projectMeta.name;
-          const dateValue = workspace.dateInput ? workspace.dateInput.value : new Date().toISOString().slice(0, 10);
+          const dateValue = localInspectionDate();
           const engineerValue = projectMeta.engineer;
 
           const geoStatus = getGeoModuleStatus();
@@ -1408,7 +1448,7 @@ function initSummaryHandlers() {
           const strengthStatus = getStrengthModuleStatus();
           const totalChecks = geoStatus.total + reinfStatus.total + geomStatus.total + strengthStatus.total;
 
-          if (totalChecks === 0) {
+          if (totalChecks === 0 && !geoStatus.measured) {
             contentEl.innerHTML = `
               <div class="summary-text-placeholder">
                 Нет сохранённых проверок для формирования итога.<br><br>
@@ -1426,10 +1466,10 @@ function initSummaryHandlers() {
             </div>
           `;
 
-          if (!useRemoteReport || [geoStatus, reinfStatus, geomStatus, strengthStatus].some(status => status.pending > 0)) {
+          if (!useRemoteReport || geoStatus.measured > 0 || [geoStatus, reinfStatus, geomStatus, strengthStatus].some(status => status.pending > 0)) {
             const report = buildSummaryReportText();
             contentEl.innerHTML = report.html;
-            contentEl.dataset.plainText = report.text;
+            generatedReport = { projectId, text: report.text, model: report.model };
 
             if (btnCopy) {
               btnCopy.disabled = false;
@@ -1454,7 +1494,7 @@ function initSummaryHandlers() {
               summaryData: {
                 project: projectNameValue || "—",
                 construction: currentConstruction,
-                date: dateValue || new Date().toISOString().slice(0, 10),
+                date: dateValue,
                 engineer: engineerValue || "—",
                 geo: {
                   total: geoSummary.total,
@@ -1478,8 +1518,10 @@ function initSummaryHandlers() {
             };
 
             const authHeaders = await getAuthHeaders();
+            if (!current()) return;
             const reportText = await createReportApi(REPORT_API_BASE).generateReport(payload, authHeaders);
 
+            if (!current()) return;
             if (!reportText || reportText.trim() === "") {
               throw new Error("Сервер вернул пустой отчёт");
             }
@@ -1490,10 +1532,10 @@ function initSummaryHandlers() {
             const safeReportText = escapeHtml(fullReportText);
             contentEl.innerHTML = `
               <div class="summary-report-text">
-                <pre style="white-space: pre-wrap; font-family: inherit; line-height: 1.6; color: #e2e8f0;">${safeReportText}</pre>
+                <pre style="white-space: pre-wrap; font-family: inherit; line-height: 1.6; color: inherit;">${safeReportText}</pre>
               </div>
             `;
-            contentEl.dataset.plainText = fullReportText;
+            generatedReport = { projectId, text: fullReportText, model: localReportModel };
 
             if (btnCopy) {
               btnCopy.disabled = false;
@@ -1505,6 +1547,7 @@ function initSummaryHandlers() {
             console.log("[generateReport] ========== УСПЕШНО ЗАВЕРШЕНО ==========");
             showNotification("ИИ-отчёт успешно сформирован", "success");
           } catch (error) {
+            if (!current()) return;
             console.error("[generateReport] ========== ОШИБКА ==========");
             console.error("[generateReport] Тип ошибки:", error.name);
             console.error("[generateReport] Сообщение:", error.message);
@@ -1528,7 +1571,7 @@ function initSummaryHandlers() {
             try {
               const report = buildSummaryReportText();
               contentEl.innerHTML = report.html;
-              contentEl.dataset.plainText = report.text;
+              generatedReport = { projectId, text: report.text, model: report.model };
 
               if (btnCopy) {
                 btnCopy.disabled = false;
@@ -1548,8 +1591,10 @@ function initSummaryHandlers() {
           }
         } finally {
           setButtonBusyState(btnGenerate, false);
-          if (btnExportPdf) {
-            btnExportPdf.disabled = false;
+          if (current() && generatedReport) {
+            updateSummaryParams();
+            if (btnExportPdf) btnExportPdf.disabled = false;
+            if (btnClear) btnClear.disabled = false;
           }
         }
       });
@@ -1560,12 +1605,8 @@ function initSummaryHandlers() {
   const btnCopy = document.getElementById("btnSummaryCopy");
   if (btnCopy) {
     btnCopy.addEventListener("click", async () => {
-      const contentEl = document.getElementById("summaryTextContent");
-      
-      // Используем сохранённый plain text или извлекаем из HTML
-      const text = contentEl.dataset.plainText || contentEl.innerText || contentEl.textContent;
-      
-      if (!text || text.includes("Нет сохранённых проверок")) {
+      const text = generatedReport?.projectId === workspace.getProjectId() ? generatedReport?.text : "";
+      if (!text) {
         showNotification("Сначала сформируйте отчёт.", "warning");
         return;
       }
@@ -1585,7 +1626,9 @@ function initSummaryHandlers() {
   if (btnExportPdf) {
     btnExportPdf.addEventListener("click", async () => {
       await runSingleFlight(getSummaryExportPdfFlightKey(), async () => {
-        const contentEl = document.getElementById("summaryTextContent");
+        const snapshot = generatedReport;
+        if (!snapshot || snapshot.projectId !== workspace.getProjectId()) return;
+        const current = () => generatedReport === snapshot && workspace.getProjectId() === snapshot.projectId;
 
         try {
           setButtonBusyState(btnExportPdf, true, { busyLabel: "Экспорт..." });
@@ -1596,12 +1639,7 @@ function initSummaryHandlers() {
             return;
           }
 
-          const text = contentEl.dataset.plainText || contentEl.innerText || contentEl.textContent;
-          if (!text || text.includes("Нет сохранённых проверок")) {
-            showNotification("Сначала сформируйте отчёт.", "warning");
-            return;
-          }
-
+          if (!current()) return;
           const { jsPDF } = window.jspdf;
           const doc = new jsPDF({ unit: "mm", format: "a4" });
           doc.setProperties({ title: "Axis - Final inspection report", creator: "Axis" });
@@ -1613,15 +1651,16 @@ function initSummaryHandlers() {
             showNotification("Шрифт для PDF не загружен. Кириллица может отображаться некорректно.", "warning");
           }
 
-          const report = buildSummaryReportText();
-          const model = report.model;
-          const requisites = await loadDocumentRequisites(workspace.getProjectId(), {
+          if (!current()) return;
+          const model = snapshot.model;
+          const requisites = await loadDocumentRequisites(snapshot.projectId, {
             kind: "summary",
             date: model.date,
             projectNameFallback: model.projectName,
             engineerFallback: model.engineer
           });
 
+          if (!current()) return;
           const documentCode = requisites.documentCode;
           const pageWidth = 210;
           const pageHeight = 297;
@@ -1843,7 +1882,7 @@ function initSummaryHandlers() {
           }
 
           if (model.measurements.length) {
-            drawSectionTitle(t("cushion_plan_only_report"));
+            drawSectionTitle(t("inspection_unrated"));
             for (const measurement of model.measurements) drawWrapped(measurement, { size: 8.2, lineHeight: 4.6 });
           }
           if (model.comments.length) {
@@ -1870,6 +1909,7 @@ function initSummaryHandlers() {
           showNotification("Не удалось экспортировать PDF: " + err.message, "error");
         } finally {
           setButtonBusyState(btnExportPdf, false);
+          if (!generatedReport) btnExportPdf.disabled = true;
         }
       });
     });
@@ -1879,8 +1919,8 @@ function initSummaryHandlers() {
   const btnClear = document.getElementById("btnSummaryClear");
   if (btnClear) {
     btnClear.addEventListener("click", () => {
-      const contentEl = document.getElementById("summaryTextContent");
-      contentEl.innerHTML = '<div class="summary-text-placeholder">Нет сохранённых проверок для формирования итога.</div>';
+      resetReport();
+      updateSummaryTextPlaceholder(getGeoModuleStatus(), getReinfModuleStatus(), getGeomModuleStatus(), getStrengthModuleStatus());
       showNotification("Текст заключения очищен.", "success");
     });
   }
@@ -1950,9 +1990,7 @@ export function initSummaryModule() {
         resetJournalFilters();
         console.log("[Tab] Переключение на Итог: фильтры журнала сброшены");
         scheduleAnalyticsWarmup();
-        setTimeout(() => {
-          updateSummaryTab();
-        }, 100);
+        void updateSummaryTab();
       }
     });
   });

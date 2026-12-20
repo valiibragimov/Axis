@@ -483,3 +483,50 @@ test("knowledge catalog keeps filters and keyboard focus on return from an artic
     assert.deepEqual(app.errors, []);
   } finally { await app.close(); }
 });
+
+test("strength ages share one plan position and reports stay with their project", { timeout: 60000 }, async () => {
+  const app = await startApp();
+  const { page } = app;
+  try {
+    await openSection(page, "strength");
+    await page.locator("#mark").selectOption({ index: 3 });
+    await page.locator("#actual").fill("25,5");
+    await page.locator("#days").fill("28");
+    await page.locator("#btnStrength").click();
+    await page.locator('#strengthChecksList [data-inspection-status="measured"]').waitFor();
+    await page.locator("#days").fill("7");
+    await page.locator("#actual").fill("16");
+    await page.locator("#strength .assessment-group summary").click();
+    await page.locator("#strengthAssessmentReference").fill("Synthetic report 7");
+    await page.locator("#strengthAssessmentResponsible").fill("Test lab");
+    await page.locator("#strengthAssessmentDate").fill("2026-12-01");
+    await page.locator("#strengthAssessmentVerdict").selectOption("conforms");
+    await page.locator("#strengthAssessmentConfirmed").check();
+    await page.locator("#btnStrength").click();
+    await page.locator('#strengthChecksList [data-inspection-status="ok"]').waitFor();
+    await openSection(page, "journal");
+    await page.locator('[data-status-filter="measured"]').click();
+    await page.locator("#journalTable tbody .journal-status-badge.measured").waitFor();
+    assert.equal(await page.locator("#journalTable tbody tr:visible").count(), 1);
+    await openSection(page, "controlPlan");
+    const position = page.locator("#controlPlan tbody tr").filter({ hasText: "А-Б, 1-2" });
+    await position.first().waitFor();
+    assert.equal(await position.count(), 1);
+    assert.match(await position.innerText(), /0\s*\/\s*4/u);
+    await openSection(page, "summary");
+    await page.locator("#btnSummaryGenerate").click();
+    const report = page.locator("#summaryTextContent pre");
+    await report.waitFor();
+    assert.match(await report.innerText(), /25\.5 МПа/u);
+    assert.equal(await page.locator("#summaryModuleStatsStrength .summary-module-stat--measured").isVisible(), true);
+    await page.locator("#btnSummaryClear").click();
+    assert.equal(await page.locator("#btnSummaryCopy").isEnabled(), false);
+    await page.locator("#btnSummaryGenerate").click();
+    await report.waitFor();
+    await page.locator("#projectSelector").selectOption("project-other");
+    await report.waitFor({ state: "detached" });
+    assert.equal(await page.locator("#btnSummaryCopy").isEnabled(), false);
+    assert.equal(await page.locator("#btnSummaryExportPdf").isEnabled(), false);
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+});
