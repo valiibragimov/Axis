@@ -923,6 +923,10 @@
   .node-title .node-open-button { font: inherit; padding: 0; text-decoration: none; }
   .node-title .node-open-button:focus-visible { outline-offset: 3px; }
   .node-card-compact { cursor: pointer; }
+  .node-card-compact .node-data { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .history-readings { grid-column: 1 / -1; max-height: 40vh; overflow: auto; cursor: auto; }
+  .history-readings summary { cursor: pointer; padding-block: .5rem; font-weight: 500; }
+  .history-readings > div { padding-block: .25rem; }
   .journal-construction-category { display: block; }
   .sidebar-account .account-menu {
     inset-inline: 0;

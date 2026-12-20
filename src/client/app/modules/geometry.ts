@@ -182,21 +182,25 @@ function renderGeometryResult(evaluation: ReturnType<typeof evaluateGeomCheck>) 
     geometryResult.append(` — ${t("engineering_incomplete")}`);
   }
   for (const measurement of evaluation.measurements) {
-    const { label, key, project, actual, criteria, status } = measurement;
-    if (project == null && actual == null && label === "Точка без обозначения") continue;
+    if (measurement.project == null && measurement.actual == null) continue;
     const line = document.createElement("div");
+    line.textContent = geometryMeasurementText(measurement);
+    geometryResult.append(line);
+  }
+}
+
+function geometryMeasurementText(measurement: ReturnType<typeof evaluateGeomCheck>["measurements"][number]) {
+    const { label, key, project, actual, criteria, status } = measurement;
     const labelKey = "dimension_" + label;
     const translated = t(labelKey);
-    const name = label.includes("Точка") || label.includes("отметки") || label.includes("/") ? label : translated === labelKey ? t({
+    const name = ["geoHeight", "sideNorth", "sideSouth", "sideEast", "sideWest"].includes(key) || label.includes("Точка") || label.includes("отметки") || label.includes("/") ? label : translated === labelKey ? t({
       thickness: "form_measured_element_thickness", vertical: "form_vertical_deviation",
       flatness: "form_measured_slab_flatness", opening: "form_measured_opening_dimensions"
     }[label] || "physical_dimensions") : translated;
     const delta = project != null && actual != null ? (actual - project).toFixed(2) : "—";
     const limit = status === "incomplete" ? t("engineering_incomplete") : inspectionLimitLabel(criteria, key);
     const verdict = status === "ok" ? t("engineering_conforms") : status === "exceeded" ? t("engineering_nonconforms") : "";
-    line.textContent = [`${name} · ${project ?? "—"} / ${actual ?? "—"} ${t("form_mm")} · Δ ${delta}`, limit, verdict].filter(Boolean).join(" · ");
-    geometryResult.append(line);
-  }
+    return [`${name} · ${project ?? "—"} / ${actual ?? "—"} ${t("form_mm")} · Δ ${delta}`, limit, verdict].filter(Boolean).join(" · ");
 }
 
 
@@ -2837,12 +2841,15 @@ function renderGeomChecks() {
     }
 
     if (d.note) dataRows += `<div class="node-data-row"><span class="node-values">${safeValue(d.note)}</span></div>`;
-    for (const [key, values] of Object.entries(d.physicalDimensions || {})) {
-      if (values.project == null || values.actual == null || values.project === "" || values.actual === "") continue;
-      const delta = Number(values.actual) - Number(values.project);
-      dataRows += `<div class="node-data-row"><span class="node-label">${safeValue(t("dimension_" + key))}</span><span class="node-values">${safeValue(values.project)} / ${safeValue(values.actual)} ${t("form_mm")} · Δ = ${delta > 0 ? "+" : ""}${delta}</span></div>`;
-    }
     const evaluation = evaluateGeomCheck(d);
+    const readings = evaluation.measurements.filter(item => item.actual != null);
+    const primary = readings.find(item => item.status === "exceeded") ?? readings[0];
+    if (primary) {
+      const lines = readings.filter(item => item !== primary)
+        .map(item => `<div>${safeValue(geometryMeasurementText(item))}</div>`).join("");
+      dataRows = `<div class="node-values">${safeValue(geometryMeasurementText(primary))}</div>` +
+        (lines || dataRows ? `<details class="history-readings"><summary>${t("history_measurements")}</summary>${lines}${dataRows}</details>` : "");
+    }
 
     let statusTag = "";
     if (evaluation.status === "exceeded") {
@@ -2870,6 +2877,7 @@ function renderGeomChecks() {
         </div>
       </div>
     `;
+    row.querySelector(".history-readings")?.addEventListener("click", event => event.stopPropagation());
     setupNodeCardInteractions(row, {
       onOpen: () => loadGeomCheck(id),
       onDelete: async () => {

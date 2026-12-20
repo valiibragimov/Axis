@@ -127,3 +127,10 @@ test("section limits are asymmetric and use the dimension of each measurement", 
   draft.beams[0].factBeamWidth = 309;
   assert.equal(api.evaluateGeometryCheck(draft).status, "exceeded");
 });
+
+test("strength distinguishes measured evidence, missing fields and applicability", () => {
+  const sample = { construction: "column", mark: "B25", days: 28, actual: "25,5" };
+  assert.equal(api.evaluateStrengthCheck(sample).summaryText, "Измерено без нормативной оценки");
+  assert.equal(api.evaluateStrengthCheck({ ...sample, actual: " " }).summaryText, "Недостаточно данных");
+  assert.equal(api.evaluateStrengthCheck({ ...sample, construction: "formwork" }).summaryText, "Не применимо");
+});
