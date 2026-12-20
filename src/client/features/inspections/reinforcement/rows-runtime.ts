@@ -315,20 +315,20 @@ export function createReinforcementRowsRuntime(
     return `
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
         <b>${title} ${index + 1}</b>
-        <button type="button" class="btn-small btn-secondary lg-btn lg-btn--pill lg-btn--compact" data-remove="${row.id}">
+        <button type="button" class="btn-small btn-secondary lg-btn lg-btn--pill lg-btn--compact" data-remove="${inputValue(row.id)}">
           <span class="lg-btn__label">Удалить</span>
           <span class="lg-btn__glow" aria-hidden="true"></span>
         </button>
       </div>
       <div class="${markAutofilled ? "geo-bim-field--autofilled" : ""}">
         <label>Маркировка ${title.toLocaleLowerCase("ru")} </label>
-        <input type="text" class="${prefix}-marking ${markAutofilled ? "geo-bim-input--autofilled" : ""}" data-field="marking" data-id="${row.id}" placeholder="${markPlaceholder}" value="${inputValue(row.marking)}" required />
+        <input type="text" class="${prefix}-marking ${markAutofilled ? "geo-bim-input--autofilled" : ""}" data-field="marking" data-id="${inputValue(row.id)}" placeholder="${markPlaceholder}" value="${inputValue(row.marking)}" required />
       </div>
       <div class="grid-2 mt8">
         ${fields.map(([field, label]) => `
           <div>
             <label>${label}</label>
-            <input type="number" inputmode="decimal" class="${prefix}-${field}" data-field="${field}" data-id="${row.id}" placeholder="мм" value="${inputValue(row[field])}" />
+            <input type="number" inputmode="decimal" class="${prefix}-${field}" data-field="${field}" data-id="${inputValue(row.id)}" placeholder="мм" value="${inputValue(row[field])}" />
           </div>
         `).join("")}
       </div>
@@ -376,7 +376,7 @@ export function createReinforcementRowsRuntime(
       setBimFieldAutofilled(marking, Boolean(row.bimAutofilledMark));
     });
     card
-      .querySelector<HTMLButtonElement>(`[data-remove="${row.id}"]`)
+      .querySelector<HTMLButtonElement>("button[data-remove]")
       ?.addEventListener("click", () => {
         if (type === "column") removeColumn(row.id);
         else removeBeam(row.id);
@@ -463,7 +463,7 @@ export function createReinforcementRowsRuntime(
     return `
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
         <b>${entity.singular} ${index + 1}</b>
-        <button type="button" class="btn-small btn-secondary lg-btn lg-btn--pill lg-btn--compact" data-remove="${wall.id}">
+        <button type="button" class="btn-small btn-secondary lg-btn lg-btn--pill lg-btn--compact" data-remove="${inputValue(wall.id)}">
           <span class="lg-btn__label">Удалить</span>
           <span class="lg-btn__glow" aria-hidden="true"></span>
         </button>
@@ -553,7 +553,7 @@ export function createReinforcementRowsRuntime(
       });
     });
     card
-      .querySelector<HTMLButtonElement>(`[data-remove="${wall.id}"]`)
+      .querySelector<HTMLButtonElement>("button[data-remove]")
       ?.addEventListener("click", () => removeWall(wall.id));
   }
 

@@ -1958,7 +1958,7 @@ function renderGeomColumns() {
       });
     }
 
-    colDiv.querySelector(`[data-remove="${column.id}"]`).addEventListener("click", () => {
+    colDiv.querySelector("button[data-remove]").addEventListener("click", () => {
       removeGeomColumn(column.id);
     });
 
@@ -2251,7 +2251,7 @@ function renderGeomWalls() {
       });
     });
 
-    wallDiv.querySelector(`[data-remove=\"${wall.id}\"]`).addEventListener("click", () => {
+    wallDiv.querySelector("button[data-remove]").addEventListener("click", () => {
       removeGeomWall(wall.id);
     });
 
@@ -2536,7 +2536,7 @@ function renderGeomStairs() {
       });
     });
 
-    stairDiv.querySelector(`[data-remove=\"${stair.id}\"]`).addEventListener("click", () => {
+    stairDiv.querySelector("button[data-remove]").addEventListener("click", () => {
       removeGeomStair(stair.id);
     });
 
@@ -2662,7 +2662,7 @@ function renderGeomBeams() {
       });
     }
 
-    beamDiv.querySelector(`[data-remove="${beam.id}"]`).addEventListener("click", () => {
+    beamDiv.querySelector("button[data-remove]").addEventListener("click", () => {
       removeGeomBeam(beam.id);
     });
 
