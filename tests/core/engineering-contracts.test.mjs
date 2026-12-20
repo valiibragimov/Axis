@@ -134,3 +134,10 @@ test("strength distinguishes measured evidence, missing fields and applicability
   assert.equal(api.evaluateStrengthCheck({ ...sample, actual: " " }).summaryText, "Недостаточно данных");
   assert.equal(api.evaluateStrengthCheck({ ...sample, construction: "formwork" }).summaryText, "Не применимо");
 });
+
+test("decimal geodetic readings preserve the boundary at large coordinates", () => {
+  const point = { measurementScope: "plan", projX: "7000000,100", factX: "7000000,108", projY: 0, factY: 0 };
+  assert.equal(api.evaluateGeoNode(point, 8).status, "ok");
+  assert.equal(api.evaluateGeoNode({ ...point, factX: "7000000,1081" }, 8).status, "bad");
+  assert.equal(api.evaluateGeoNode({ ...point, factY: "" }, 8).status, "empty");
+});

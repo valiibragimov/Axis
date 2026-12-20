@@ -1,4 +1,4 @@
-import { confirmedMeasurementLimit, type AcceptanceCriteria } from "../acceptance.js";
+import { measurementDeltaMm, measurementNumber as numericValue, confirmedMeasurementLimit, type AcceptanceCriteria } from "../acceptance.js";
 import type {
   GeodesyColumnDraft,
   GeodesyCoordinateDraft,
@@ -8,11 +8,6 @@ import type {
   GeodesyLinearDraft
 } from "./types.js";
 
-const numericValue = (value: string | number | null | undefined) => {
-  if (value == null || String(value).trim() === "") return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-};
 
 export type GeodesyTolerance = number | { min: number; max: number };
 function geoLimits(tolerance: GeodesyTolerance) {
@@ -109,7 +104,7 @@ export function buildColumnJournalPayload({
       ) {
         return null;
       }
-      return `К${index + 1}: ΔX=${(Math.abs(actualX - projectX) * 1000).toFixed(1)}, ΔY=${(Math.abs(actualY - projectY) * 1000).toFixed(1)}`;
+      return `К${index + 1}: ΔX=${(Math.abs(measurementDeltaMm(projectX, actualX))).toFixed(1)}, ΔY=${(Math.abs(measurementDeltaMm(projectY, actualY))).toFixed(1)}`;
     })
     .filter((detail): detail is string => detail != null)
     .join("; ");
@@ -170,7 +165,7 @@ export function buildLinearJournalPayload({
       ) {
         return null;
       }
-      return `${entityLabel}${index + 1}: ΔX=${(Math.abs(actualX - projectX) * 1000).toFixed(1)}, ΔY=${(Math.abs(actualY - projectY) * 1000).toFixed(1)}`;
+      return `${entityLabel}${index + 1}: ΔX=${(Math.abs(measurementDeltaMm(projectX, actualX))).toFixed(1)}, ΔY=${(Math.abs(measurementDeltaMm(projectY, actualY))).toFixed(1)}`;
     })
     .filter((detail): detail is string => detail != null)
     .join("; ");
@@ -220,7 +215,7 @@ function evaluateRows<T>(
     for (let index = 0; index < project.length; index++) {
       const design = project[index];
       const measured = actual[index];
-      if (design != null && measured != null) allOk &&= withinGeoTolerance((measured - design) * 1000, tolerance);
+      if (design != null && measured != null) allOk &&= withinGeoTolerance(measurementDeltaMm(design, measured), tolerance);
     }
   }
 
@@ -277,7 +272,7 @@ function buildCoordinateCheck(
   actual: number,
   tolerance: GeodesyTolerance
 ) {
-  const delta = Number(((actual - project) * 1000).toFixed(6));
+  const delta = measurementDeltaMm(project, actual);
   const bounds = geoLimits(tolerance);
   return { axis, dev: Math.abs(delta), delta,
     ok: withinGeoTolerance(delta, tolerance),

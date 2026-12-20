@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: `
 export * from './src/client/features/inspections/automatic-rules.ts';
+export { calculateProjectAnalytics } from './src/client/app/modules/summary/analytics-data.ts';
 export * from './src/client/features/inspections/acceptance.ts';
 export * from './src/client/features/inspections/site-control/evaluation.ts';
 export * from './src/client/features/inspections/geometry/evaluation.ts';
@@ -65,4 +66,16 @@ test("complete elevations cannot conceal missing soil acceptance, point coverage
   assert.equal(api.evaluateSiteControl("excavation", { ...site, fields: { ...fields, noFreezing: "" } }, criteria).status, "empty");
   assert.equal(api.evaluateSiteControl("excavation", { ...site, fields: { ...fields, affectedLayerMm: "31" } }, criteria).status, "exceeded");
   assert.equal(api.evaluateSiteControl("excavation", { ...site, fields: { ...fields, baseType: "artificial" } }, criteria).status, "empty");
+});
+
+test("analytics reads the frozen spacing formula and skips unfinished evidence", () => {
+  const acceptanceCriteria = api.automaticCriteria("reinforcement", "floor_slab",
+    { technology: "monolithic", reinforcement: "tied", controlComplete: "yes" }, "2026-11-14");
+  const check = { evaluationSchemaVersion: 2, construction: "floor_slab", acceptanceCriteria, projStep: 100, factStep: 125 };
+  const data = api.calculateProjectAnalytics({ id: "sample", data: () => ({}) }, { reinfChecks: [
+    { ...check, status: "ok" }, { ...check, status: "exceeded", factStep: 126 },
+    { ...check, status: "empty" }, { ...check, status: "measured" }
+  ] });
+  assert.equal(data.measurementCount, 2);
+  assert.equal(data.compliancePercent, 50);
 });
