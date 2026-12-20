@@ -1,4 +1,4 @@
-import { strengthResultText } from "./form.js";
+import { strengthResultText } from "./result-text.js";
 import type { LinkedJournalWrite } from "../../../types/module-records.js";
 import { inspectionMetadata, setInspectionHistoryMetadata } from "../inspection-form.js";
 import { markInspectionMode, canReplaceInspection, focusInspectionMode, startNewInspection, serializeInspectionSave } from "../inspection-form.js";
