@@ -62,8 +62,8 @@ export function evaluateSiteControl(construction: string, site: SiteControl | un
     inspect("strengthConforms", "Подтверждение прочности по ГОСТ 18105-2018");
     inspect("preparationDesign", "Соответствие решения СП 22, 4.25, включая условия и исключения");
     if (fields.preparationApplication === "monolithic_nonrock") {
-      const classValue = Number(fields.concreteClass?.replace(/^[ВB]/iu, "").replace(",", "."));
-      if (!Number.isFinite(classValue) || classValue <= 0) { missing.push("Численный класс бетона B по РД"); readiness.push("incomplete"); }
+      const classValue = measurementNumber(fields.concreteClass?.trim().replace(/^[ВB]/iu, ""));
+      if (classValue == null || classValue <= 0) { missing.push("Численный класс бетона B по РД"); readiness.push("incomplete"); }
       else readiness.push(classValue >= 7.5 ? "ok" : "exceeded");
     }
   }
@@ -87,10 +87,14 @@ export function evaluateSiteControl(construction: string, site: SiteControl | un
   for (const key of required) if (!points.some(p => p.parameter === key)) {
     missing.push(`Измерения: ${key}`); geometricRequirements.push("incomplete");
   }
-  const elevationCount = points.filter(p => p.parameter === "geoHeight" && measurementNumber(p.project) != null && measurementNumber(p.actual) != null).length;
-  const minimum = site?.elevationCriteria.rules?.geoHeight?.minimumCount || 2;
-  if (elevationCount < minimum) { missing.push(`Отметки: нужно ${minimum}, заполнено ${elevationCount}`); geometricRequirements.push("incomplete"); }
-  if (!earth && points.filter(p => p.parameter === "thickness").length < 2) { missing.push("Не менее двух точек толщины; полный объём по РД"); geometricRequirements.push("incomplete"); }
+  // Repeated readings at one location are evidence, but do not extend coverage.
+  const distinctLocations = (parameter: string) => new Set(points
+    .filter(point => point.parameter === parameter && measurementNumber(point.project) != null && measurementNumber(point.actual) != null)
+    .map(point => point.label.trim().replace(/\s+/gu, " ").toLocaleLowerCase("ru")).filter(Boolean)).size;
+  const elevationCount = distinctLocations("geoHeight");
+  const minimum = site?.elevationCriteria?.rules?.geoHeight?.minimumCount || 2;
+  if (elevationCount < minimum) { missing.push(`Отметки в разных точках: нужно ${minimum}, заполнено ${elevationCount}`); geometricRequirements.push("incomplete"); }
+  if (!earth && distinctLocations("thickness") < 2) { missing.push("Не менее двух разных точек толщины; полный объём по РД"); geometricRequirements.push("incomplete"); }
   if (measurements.some(m => m.status === "unverified")) missing.push("Подтверждённые критерии РД для параметров без применимой нормы");
   if (measurements.some(m => m.status === "incomplete")) missing.push("Проектные и фактические значения во всех точках");
   const geometry = summarizeMeasurements([...measurements.map(m => m.status), ...geometricRequirements]);

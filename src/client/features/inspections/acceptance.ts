@@ -40,8 +40,11 @@ export interface AppliedRule {
 }
 
 export function measurementNumber(value: unknown): number | null {
-  if (value == null || String(value).trim() === "") return null;
-  const number = Number(String(value).trim().replace(",", "."));
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const text = value.trim().replace(",", ".");
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/iu.test(text)) return null;
+  const number = Number(text);
   return Number.isFinite(number) ? number : null;
 }
 

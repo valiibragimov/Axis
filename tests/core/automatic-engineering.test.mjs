@@ -54,6 +54,12 @@ test("complete elevations cannot conceal missing soil acceptance, point coverage
   const fields = { drawing: "A", axes: "1-2/A-B", soilDescription: "sand", baseType: "natural", surveyComplete: "yes", matchesSurvey: "yes", noWashout: "yes", noSoftening: "yes", noLoosening: "yes", noFreezing: "yes", inspectionAct: "Act 1, 2026-11-14, Engineer", testsRequired: "no" };
   const points = [...Array.from({ length: 10 }, (_, n) => ({ id: String(n), label: `P${n}`, parameter: "geoHeight", project: "10", actual: "10.05" })), ...Object.keys(project).map(key => ({ id: key, label: key, parameter: key, project: "100", actual: "100" }))];
   const site = { version: 1, fields, points, elevationCriteria };
+  const repeat = points.map((point, i) => i === 1 ? { ...point, label: " p0 " } : point);
+  assert.equal(api.evaluateSiteControl("excavation", { ...site, points: repeat }, criteria).status, "empty");
+  for (const [actual, expected] of [["10", "ok"], ["9,95", "ok"], ["9.9499", "exceeded"], ["10.0501", "exceeded"], ["", "empty"], ["0xa", "empty"]]) {
+    const sample = [{ ...points[0], actual }, ...points.slice(1)];
+    assert.equal(api.evaluateSiteControl("excavation", { ...site, points: sample }, criteria).status, expected, actual);
+  }
   assert.equal(api.evaluateSiteControl("excavation", site, criteria).status, "ok");
   assert.equal(api.evaluateSiteControl("excavation", { ...site, points: points.slice(1) }, criteria).status, "empty");
   assert.equal(api.evaluateSiteControl("excavation", { ...site, fields: { ...fields, noFreezing: "" } }, criteria).status, "empty");
