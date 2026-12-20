@@ -1,10 +1,8 @@
-import { parameterCriteria } from "../automatic-rules.js";
-import { reinforcementMeasurementCriteria } from "../normative-rules.js";
 import type { LinkedJournalWrite } from "../../../types/module-records.js";
 import { inspectionLimitLabel } from "../limit-label.js";
 import { inspectionMetadata, setInspectionHistoryMetadata } from "../inspection-form.js";
 import { markInspectionMode, canReplaceInspection, startNewInspection, serializeInspectionSave } from "../inspection-form.js";
-import { comparePhysicalMeasurement, measurementNumber, type AcceptanceCriteria } from "../acceptance.js";
+import type { AcceptanceCriteria } from "../acceptance.js";
 import { t } from "../../../shared/i18n/index.js";
 import { TOLERANCES } from "../../../config.js";
 import {
@@ -30,6 +28,8 @@ import {
 } from "../../../utils.js";
 import {
   buildReinforcementJournalPayload,
+  reinforcementReadings,
+  reinforcementScope,
   evaluateReinforcementCheck
 } from "./evaluation.js";
 import {
@@ -113,18 +113,11 @@ interface ReinforcementMeasurementResult {
   regulatoryDoc: string;
 }
 
-export function buildReinforcementMeasurementResults(measurements: ReinforcementMeasurements, includeHoops: boolean, _construction: string, _subtype: string, criteria?: AcceptanceCriteria | null) {
-  const fields = [
-    ["Диаметр арматуры", "projDia", "factDia", "diameter"], ["Шаг арматуры", "projStep", "factStep", "step"],
-    ["Защитный слой", "projCover", "factCover", "cover"], ...(includeHoops ? [["Шаг хомутов", "projHoopsStep", "factHoopsStep", "hoopsStep"]] : [])
-  ];
-  return fields.flatMap(([name, project, actual, key]) => {
-    const p = measurementNumber(measurements[project]), a = measurementNumber(measurements[actual]);
+export function buildReinforcementMeasurementResults(measurements: ReinforcementMeasurements, includeHoops: boolean, _construction: string, _subtype: string, criteria?: AcceptanceCriteria | null, includeStep = true) {
+  return reinforcementReadings(measurements, criteria, { includeHoops, includeStep }).flatMap(({ name, key, p, a, basis, verdict }) => {
     if (p == null && a == null) return [];
-    const basis = criteria?.schemaVersion === 2 ? parameterCriteria(criteria, key, p) : reinforcementMeasurementCriteria(criteria, key, p);
-    const verdict = key === "diameter" ? p == null || a == null || p <= 0 || a <= 0 ? "incomplete" : p === a ? "ok" : "exceeded" : comparePhysicalMeasurement(p, a, key, basis);
     const text = t(verdict === "ok" ? "engineering_conforms" : verdict === "exceeded" ? "engineering_nonconforms" : verdict === "incomplete" ? "engineering_incomplete" : "assessment_no_applicable_limit");
-    return [{ name, ok: verdict === "ok", regulatoryDoc: key === "diameter" ? "PROJECT_DESIGN" : criteria?.reference || "",
+    return [{ name, ok: verdict === "ok", regulatoryDoc: key === "diameter" ? "PROJECT_DESIGN" : basis?.reference || "",
       html: `<div>${escapeHtml(name)}: ${escapeHtml(p ?? "—")} / ${escapeHtml(a ?? "—")} mm; Δ=${p == null || a == null ? "—" : (a - p).toFixed(1)} mm — ${escapeHtml(text)} · ${escapeHtml(key === "diameter" ? t("inspection_nominal_diameter") : inspectionLimitLabel(basis, key))}</div>` }];
   });
 }
@@ -220,6 +213,25 @@ export function createReinforcementRuntime(
     }
   }
 
+  function historyReadings(check: ReinforcementCheckRecord) {
+    const scope = reinforcementScope(check);
+    const rows = getRowsForCheck(check);
+    const values = (rows || [check]).flatMap((item, index) =>
+      reinforcementReadings(item, check.acceptanceCriteria, scope)
+        .filter(({ a, p }) => a != null && p != null)
+        .map(reading => ({ ...reading, mark: rows ? item.marking || "#" + (index + 1) : "" })));
+    const first = values.find(item => item.verdict === "exceeded") ??
+      values.find(item => item.key !== "diameter") ?? values[0];
+    if (!first) return "";
+    const line = ({ mark, name, p, a, basis, key }: typeof first) => {
+      const limit = key === "diameter" ? t("inspection_nominal_diameter") : inspectionLimitLabel(basis, key);
+      const delta = Number((Number(a) - Number(p)).toFixed(6));
+      return `<div class="node-values">${safe([mark, name, `${p} / ${a} ${t("form_mm")}`, "Δ " + delta, limit].filter(Boolean).join(" · "))}</div>`;
+    };
+    const rest = values.filter(value => value !== first).map(line).join("");
+    return line(first) + (rest ? `<details class="history-readings"><summary>${t("history_measurements")}</summary>${rest}</details>` : "");
+  }
+
   function checkLocationInfo(check: ReinforcementCheckRecord) {
     if (check.columns) {
       const markings = check.columns
@@ -272,9 +284,9 @@ export function createReinforcementRuntime(
       const evaluation = evaluateReinforcementCheck(check);
       const status = evaluation.status || "empty";
       const statusLabel = status === "ok"
-        ? "В норме"
+        ? t("saved_ok")
         : status === "exceeded"
-          ? "Есть отклонения"
+          ? t("saved_exceeded")
           : evaluation.hasUnverifiedMeasurements ? t("assessment_no_applicable_limit") : t("assessment_pending");
       const statusClass = status === "ok"
         ? "status-ok"
@@ -299,8 +311,10 @@ export function createReinforcementRuntime(
           <div class="node-data">
             ${check.floor ? `<div class="node-data-row"><span class="node-label" data-i18n="saved_floor">Этаж:</span><span class="node-values">${safe(check.floor)}</span></div>` : ""}
             ${checkLocationInfo(check)}
+            ${historyReadings(check)}
           </div>
         </div>`;
+      row.querySelector(".history-readings")?.addEventListener("click", event => event.stopPropagation());
       setupNodeCardInteractions(row, {
         onOpen: () => loadCheck(id),
         onDelete: async () => {
@@ -334,7 +348,7 @@ export function createReinforcementRuntime(
     );
     const subtype = String(check.constructionSubtype || "");
     const rowsForCheck = getRowsForCheck(check);
-    const includeHoops = Boolean(check.columns || check.beams || check.projHoopsStep || check.factHoopsStep);
+    const { includeHoops, includeStep } = reinforcementScope(check);
     const groups = rowsForCheck || [check];
     const rendered = groups.map((item, index) => {
       const results = buildReinforcementMeasurementResults(
@@ -342,7 +356,8 @@ export function createReinforcementRuntime(
         includeHoops,
         construction,
         subtype,
-        check.acceptanceCriteria
+        check.acceptanceCriteria,
+        includeStep
       );
       if (!results.length) return "";
       const marking = String(item.marking || "").trim();
@@ -515,13 +530,7 @@ export function createReinforcementRuntime(
   function clearForm() {
     if (!startNewInspection("reinforcement")) return;
     form.clear();
-    const projectId = getCurrentProjectId();
-    if (
-      projectId &&
-      form.getConstructionFlags().isWall
-    ) {
-      storage.removeItem(`draft_reinf_walls_${projectId}`);
-    }
+    if (form.getConstructionFlags().isWall) rows.clearWallsDraft();
   }
 
   async function clearChecks() {

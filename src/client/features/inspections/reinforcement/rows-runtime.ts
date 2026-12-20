@@ -246,7 +246,8 @@ export function createReinforcementRowsRuntime(
 
   function draftKey() {
     const projectId = getCurrentProjectId();
-    return projectId ? `draft_reinf_walls_${projectId}` : null;
+    const construction = getConstructionKey();
+    return projectId && construction ? `draft_reinf_walls_v2_${JSON.stringify([projectId, construction])}` : null;
   }
 
   function saveWallsDraft() {
@@ -592,6 +593,7 @@ export function createReinforcementRowsRuntime(
 
   const api: ReinforcementRowsFormApi & {
     bind(): void;
+    clearWallsDraft(): void;
     addColumn(id?: number): boolean;
     addBeam(id?: number): boolean;
     addWall(id?: number): boolean;
@@ -627,6 +629,10 @@ export function createReinforcementRowsRuntime(
     renderColumns,
     renderBeams,
     renderWalls,
+    clearWallsDraft() {
+      const key = draftKey();
+      if (key) storage.removeItem(key);
+    },
     loadWallsDraft,
     saveWallsDraft,
     bindWallButton,

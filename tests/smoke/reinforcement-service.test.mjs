@@ -298,3 +298,15 @@ test("beam journal records failed cover against its confirmed criterion", () => 
   assert.equal(payload.status, "exceeded");
   assert.match(payload.details, /Защитный слой: 30→24/);
 });
+
+test("reinforcement journal uses the evaluated readings and ignores excluded hoop fields", () => {
+  const check = { construction: "floor_slab", projDia: "12,5", factDia: "12.5", projStep: 100, factStep: 105,
+    projCover: 30, factCover: 30, projHoopsStep: 100, factHoopsStep: 200,
+    acceptanceCriteria: { confirmed: true, reference: "RD-1", limits: {
+      step: { min: -5, max: 5 }, cover: { min: -5, max: 5 }, hoopsStep: { min: -5, max: 5 }
+    } } };
+  assert.equal(evaluateReinforcementCheck(check).status, "ok");
+  assert.doesNotMatch(buildReinforcementJournalPayload(check).details, /хомутов/);
+  assert.match(buildReinforcementJournalPayload({ ...check, factStep: 106 }).details, /Δ 6 мм · -5 … 5 мм · RD-1/);
+  assert.equal(evaluateReinforcementCheck({ ...check, factDia: "" }).status, "empty");
+});
