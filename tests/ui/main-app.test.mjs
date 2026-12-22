@@ -219,7 +219,7 @@ test("public pages keep their stable URLs, themes and accessible login validatio
       for(const route of ["login","register","about","privacy","404"]){
         await page.goto(app.url+`/${route}.html`);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-        assert.equal(await page.locator("body").evaluate(e=>getComputedStyle(e).backgroundColor),theme==="light"?"rgb(246, 246, 247)":"rgb(19, 20, 22)");
+        assert.equal(await page.locator("body").evaluate(e=>getComputedStyle(e).backgroundColor),theme==="light"?"rgb(240, 244, 248)":"rgb(15, 22, 31)");
         if(["login","register"].includes(route))assert.ok(Number.parseFloat(await page.locator('input[type="email"]').evaluate(e=>getComputedStyle(e).fontSize))>=16);
       }
     }
