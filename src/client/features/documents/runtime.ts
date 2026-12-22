@@ -10,6 +10,7 @@ export function initDocuments(workspace: WorkspaceContext) {
   root.dataset.initialized = "1";
   const field = <T extends HTMLElement>(id: string) => root.querySelector<T>("#" + id)!;
   const project = field<HTMLInputElement>("documentsProject");
+  const scope = field<HTMLElement>("documentScopeId");
   const select = field<HTMLSelectElement>("documentsSelect");
   const status = field<HTMLElement>("documentsStatus");
   const upload = field<HTMLFormElement>("documentsUpload");
@@ -33,6 +34,7 @@ export function initDocuments(workspace: WorkspaceContext) {
   });
   const clear = () => {
     generation++;
+    scope.textContent = "";
     select.replaceChildren(new Option(t("documents_new"), ""));
     versions.replaceChildren();
     upload.hidden = true;
@@ -47,6 +49,7 @@ export function initDocuments(workspace: WorkspaceContext) {
     const projectId = project.value.trim();
     if (!projectId) { message("documents_choose_project"); return; }
     activeProject = projectId;
+    scope.textContent = projectId === workspace.getProjectId() ? "" : " · " + projectId;
     try {
       role = await service.getAccess(projectId);
       const page = await service.listDocuments(projectId, append ? documentPage?.cursor : undefined);

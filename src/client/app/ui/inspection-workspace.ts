@@ -28,7 +28,7 @@ export function initInspectionWorkspace() {
     sheet.addEventListener("close", () => sheet.classList.remove("is-open"));
     sheet.addEventListener("click", event => { if (event.target === sheet && mobile.matches) sheet.close(); });
   }
-  document.querySelectorAll<HTMLElement>("[data-wizard]").forEach(wizard => setStep(wizard, 1));
+  document.querySelectorAll<HTMLElement>("[data-wizard]").forEach(wizard => setStep(wizard, 2));
   document.addEventListener("click", event => {
     if (!(event.target instanceof Element)) return;
     const control = event.target.closest<HTMLElement>("[data-wizard-step], [data-sheet-target], [data-sheet-close], [data-trigger]");
@@ -47,11 +47,11 @@ export function initInspectionWorkspace() {
   document.addEventListener("app:tab-activated", event => {
     const target = (event as CustomEvent<{ target: string }>).detail?.target;
     const wizard = target ? document.getElementById(target)?.querySelector<HTMLElement>("[data-wizard]") : null;
-    if (wizard) setStep(wizard, 1);
+    if (wizard) setStep(wizard, Number(wizard.dataset.currentStep || 2));
     if (mobile.matches) for (const sheet of sheets) sheet.close();
   });
   document.addEventListener("app:language-changed", () => {
-    document.querySelectorAll<HTMLElement>("[data-wizard]").forEach(wizard => setStep(wizard, Number(wizard.dataset.currentStep || 1)));
+    document.querySelectorAll<HTMLElement>("[data-wizard]").forEach(wizard => setStep(wizard, Number(wizard.dataset.currentStep || 2)));
   });
   mobile.addEventListener("change", syncSheets);
   syncSheets();

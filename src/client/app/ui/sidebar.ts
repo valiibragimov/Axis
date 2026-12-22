@@ -27,7 +27,10 @@ export function initSidebar() {
   mobileToggle.type = "button";
   mobileToggle.setAttribute("aria-controls", drawer.id);
   mobileToggle.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 7h20M2 17h12"/></svg>';
-  mobileToolbar.append(mobileToggle);
+  const sectionName = document.createElement("span");
+  sectionName.className = "mobile-section-name";
+  sectionName.textContent = "Axis";
+  mobileToolbar.append(mobileToggle, sectionName);
   document.body.prepend(mobileToolbar);
   const edge = document.createElement("div");
   edge.className = "sidebar-swipe-edge";

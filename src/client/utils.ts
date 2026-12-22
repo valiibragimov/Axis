@@ -98,79 +98,27 @@ export function showNotification(message, type = "info", duration = 3000) {
   if (!container) {
     container = document.createElement("div");
     container.id = "notification-container";
-    container.style.cssText = `
-      position: fixed;
-      top: 20px;
-      right: 20px;
-      z-index: 10000;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    `;
+    container.setAttribute("aria-live", "polite");
     document.body.appendChild(container);
   }
 
-  const notification = document.createElement("div");
-  notification.style.cssText = `
-    padding: 12px 20px;
-    border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    color: white;
-    font-weight: 500;
-    min-width: 300px;
-    max-width: 500px;
-    animation: slideIn 0.3s ease-out;
-    cursor: pointer;
-  `;
-
-  const colors = {
-    success: { bg: "#10b981", border: "#059669" },
-    error: { bg: "#ef4444", border: "#dc2626" },
-    warning: { bg: "#f59e0b", border: "#d97706" },
-    info: { bg: "#3b82f6", border: "#2563eb" }
-  };
-
-  const icons = {
-    success: "✓",
-    error: "✕",
-    warning: "⚠",
-    info: "ℹ"
-  };
-
-  const color = colors[type] || colors.info;
-  notification.style.backgroundColor = color.bg;
-  notification.style.borderLeft = `4px solid ${color.border}`;
-  notification.textContent = `${icons[type] || ""} ${safeMessage}`.trim();
-
+  const notification = document.createElement("button");
+  notification.type = "button";
+  notification.dataset.tone = type;
+  const icons = { success: "✓", error: "×", warning: "!", info: "i" };
+  notification.textContent = ((icons[type] || "") + " " + safeMessage).trim();
+  for (const previous of Array.from(container.children)) {
+    if (previous.textContent === notification.textContent && previous.getAttribute("data-tone") === type) {
+      previous.remove();
+    }
+  }
+  if (type === "error") notification.setAttribute("aria-live", "assertive");
   container.appendChild(notification);
-
-  const removeNotification = () => {
-    notification.style.animation = "slideOut 0.3s ease-in";
-    setTimeout(() => {
-      if (notification.parentNode) {
-        notification.parentNode.removeChild(notification);
-      }
-    }, 300);
-  };
-
-  setTimeout(removeNotification, duration);
-  notification.addEventListener("click", removeNotification);
-}
-
-if (!document.getElementById("notification-styles")) {
-  const style = document.createElement("style");
-  style.id = "notification-styles";
-  style.textContent = `
-    @keyframes slideIn {
-      from { transform: translateX(100%); opacity: 0; }
-      to { transform: translateX(0); opacity: 1; }
-    }
-    @keyframes slideOut {
-      from { transform: translateX(0); opacity: 1; }
-      to { transform: translateX(100%); opacity: 0; }
-    }
-  `;
-  document.head.appendChild(style);
+  const timer = setTimeout(() => notification.remove(), duration);
+  notification.addEventListener("click", () => {
+    clearTimeout(timer);
+    notification.remove();
+  });
 }
 
 const singleFlightOperations = new Map();
