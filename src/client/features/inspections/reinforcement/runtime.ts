@@ -1,3 +1,4 @@
+import { measurementHtml } from "../measurement-view.js";
 import type { LinkedJournalWrite } from "../../../types/module-records.js";
 import { inspectionLimitLabel } from "../limit-label.js";
 import { inspectionMetadata, setInspectionHistoryMetadata } from "../inspection-form.js";
@@ -118,7 +119,11 @@ export function buildReinforcementMeasurementResults(measurements: Reinforcement
     if (p == null && a == null) return [];
     const text = t(verdict === "ok" ? "engineering_conforms" : verdict === "exceeded" ? "engineering_nonconforms" : verdict === "incomplete" ? "engineering_incomplete" : "assessment_no_applicable_limit");
     return [{ name, ok: verdict === "ok", regulatoryDoc: key === "diameter" ? "PROJECT_DESIGN" : basis?.reference || "",
-      html: `<div>${escapeHtml(name)}: ${escapeHtml(p ?? "—")} / ${escapeHtml(a ?? "—")} mm; Δ=${p == null || a == null ? "—" : (a - p).toFixed(1)} mm — ${escapeHtml(text)} · ${escapeHtml(key === "diameter" ? t("inspection_nominal_diameter") : inspectionLimitLabel(basis, key))}</div>` }];
+      html: measurementHtml({
+        name, project: p, actual: a, delta: p == null || a == null ? "—" : (a - p).toFixed(1),
+        limit: key === "diameter" ? t("inspection_nominal_diameter") : inspectionLimitLabel(basis, key),
+        verdict: text, status: verdict
+      }) }];
   });
 }
 
@@ -223,10 +228,10 @@ export function createReinforcementRuntime(
     const first = values.find(item => item.verdict === "exceeded") ??
       values.find(item => item.key !== "diameter") ?? values[0];
     if (!first) return "";
-    const line = ({ mark, name, p, a, basis, key }: typeof first) => {
+    const line = ({ mark, name, p, a, basis, key, verdict }: typeof first) => {
       const limit = key === "diameter" ? t("inspection_nominal_diameter") : inspectionLimitLabel(basis, key);
       const delta = Number((Number(a) - Number(p)).toFixed(6));
-      return `<div class="node-values">${safe([mark, name, `${p} / ${a} ${t("form_mm")}`, "Δ " + delta, limit].filter(Boolean).join(" · "))}</div>`;
+      return measurementHtml({ name: [mark, name].filter(Boolean).join(" · "), project: p, actual: a, delta, limit, status: verdict });
     };
     const rest = values.filter(value => value !== first).map(line).join("");
     return line(first) + (rest ? `<details class="history-readings"><summary>${t("history_measurements")}</summary>${rest}</details>` : "");

@@ -376,6 +376,14 @@ export function createModuleRuntime({
   const syncDesktopTabState = (target: string | null | undefined) => {
     document.querySelectorAll<HTMLElement>(".tab").forEach((tab) => {
       tab.classList.toggle("active", tab.dataset.target === target);
+      if (tab.dataset.target === target) {
+        const title = document.querySelector<HTMLElement>(".mobile-section-name");
+        const label = tab.querySelector<HTMLElement>("[data-i18n]");
+        if (title && label?.dataset.i18n) {
+          title.dataset.i18n = label.dataset.i18n;
+          title.textContent = label.textContent;
+        }
+      }
       tab.setAttribute("aria-current", tab.dataset.target === target ? "page" : "false");
     });
     document.querySelectorAll<HTMLElement>(".tabs-group").forEach((group) => {
@@ -428,7 +436,9 @@ export function createModuleRuntime({
       if (tab.dataset.navigationBound === "true") return;
       tab.dataset.navigationBound = "true";
       tab.addEventListener("click", () => {
+        const switching = document.body.dataset.workspaceTab !== tab.dataset.target;
         activateTarget(tab.dataset.target, storageKey);
+        if (switching) window.scrollTo({ top: 0, behavior: "instant" });
       });
     });
 

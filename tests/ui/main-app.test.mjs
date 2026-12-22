@@ -33,7 +33,17 @@ for (const theme of ["light", "dark"]) {
         for (const target of sections) {
           await openSection(page,target);
           assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`${target} ${width}: overflow`);
-          if (target==="geometry" && width<=768) await page.locator('#geometry [data-wizard-step="2"]').click();
+          if (width <= 768) {
+            if (["geometry", "geo", "strength", "reinforcement"].includes(target)) {
+              assert.equal(await page.locator("#" + target + ' [data-wizard-step="2"]').getAttribute("aria-pressed"), "true");
+            }
+            if (target === "journal" || target === "summary" || target === "controlPlan") {
+              const selector = { journal: "#journalStatusFilters, .journal-table-wrap", summary: ".summary-text-controls", controlPlan: ".control-plan-status-filters" }[target];
+              const groups = page.locator(selector);
+              assert.ok(await groups.count());
+              assert.equal(await groups.evaluateAll(items => items.every(item => item.scrollWidth <= item.clientWidth + 1)), true, selector + " at " + width);
+            }
+          }
           if ([1440,390].includes(width) && ["overview","geometry","summary"].includes(target)) await app.capture(`${target}-${theme}-${width}`);
         }
         if (width === 1440) {
@@ -121,6 +131,9 @@ test("saved geometry uses real Firestore, keyboard actions and project isolation
   try {
     await openSection(page,"geometry");
     const card=page.locator("#geomChecksList .node").first();await card.waitFor();
+    const comparison = card.locator(".reading-values").first();
+    assert.deepEqual(await comparison.locator("strong").allTextContents(), ["500", "514", "14.00"]);
+    assert.deepEqual(await comparison.locator("small").allTextContents(), ["Проект", "Факт", "Δ"]);
     await card.locator('[data-act="del"]').press("Enter");await page.locator(".confirm-popover").waitFor();
     assert.equal(await page.locator("#factPlateHeight").inputValue(),"");
     await page.keyboard.press("Escape");await card.locator(".node-open-button").press("Enter");

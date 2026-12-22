@@ -273,11 +273,14 @@ async function syncSummaryWorkspacePager() {
     analyticsModule.setAnalyticsWorkspacePage(analyticsPageIndex);
   }
 
+  if (window.matchMedia("(max-width: 768px)").matches) {
+    ui.carousel.scrollLeft = ui.carousel.clientWidth * summaryWorkspacePage;
+  }
   if (ui.prevBtn) ui.prevBtn.disabled = summaryWorkspacePage <= 0;
   if (ui.nextBtn) ui.nextBtn.disabled = summaryWorkspacePage >= totalPages - 1;
   if (ui.indicator) {
     ui.indicator.parentElement?.toggleAttribute("hidden", totalPages <= 1);
-    ui.indicator.textContent = `${summaryWorkspacePage + 1} / ${totalPages}`;
+    ui.indicator.textContent = `${t(showAnalytics ? "summary_analytics" : "summary_report")} · ${summaryWorkspacePage + 1} / ${totalPages}`;
   }
 
   requestAnimationFrame(() => updateSummaryWorkspaceHeight(ui));
@@ -1398,6 +1401,14 @@ function initSummaryHandlers() {
     });
   }
 
+  const mobilePager = window.matchMedia("(max-width: 768px)");
+  const carousel = getSummaryWorkspaceElements().carousel;
+  carousel?.addEventListener("scrollend", () => {
+    if (!mobilePager.matches || !carousel.clientWidth) return;
+    const page = Math.round(carousel.scrollLeft / carousel.clientWidth);
+    if (page !== summaryWorkspacePage) void setSummaryWorkspacePage(page);
+  });
+  mobilePager.addEventListener("change", () => { void syncSummaryWorkspacePager(); });
   window.addEventListener("resize", () => {
     const ui = getSummaryWorkspaceElements();
     updateSummaryWorkspaceHeight(ui);
@@ -1582,8 +1593,8 @@ function initSummaryHandlers() {
               console.error("[generateReport] Ошибка fallback:", fallbackError);
               contentEl.innerHTML = `
                 <div class="summary-error">
-                  <div style="color: #f87171; margin-bottom: 8px;">❌ ${safeValue(errorMessage)}</div>
-                  <div style="color: #64748b; font-size: 12px;">Попробуйте перезагрузить страницу или проверьте подключение к серверу.</div>
+                  <div style="color: var(--danger); margin-bottom: 8px;">${safeValue(errorMessage)}</div>
+                  <div style="color: var(--text-muted); font-size: 13px;">Попробуйте перезагрузить страницу или проверьте подключение к серверу.</div>
                 </div>
               `;
               showNotification(errorMessage, "error");

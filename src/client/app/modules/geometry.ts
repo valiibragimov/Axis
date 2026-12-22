@@ -1,3 +1,4 @@
+import { measurementHtml } from "../../features/inspections/measurement-view.js";
 import { mountSiteControl, readSiteControl, restoreSiteControl } from "../../features/inspections/site-control/form.js";
 import type { LinkedJournalWrite } from "../../types/module-records.js";
 import { inspectionLimitLabel } from "../../features/inspections/limit-label.js";
@@ -183,13 +184,11 @@ function renderGeometryResult(evaluation: ReturnType<typeof evaluateGeomCheck>) 
   }
   for (const measurement of evaluation.measurements) {
     if (measurement.project == null && measurement.actual == null) continue;
-    const line = document.createElement("div");
-    line.textContent = geometryMeasurementText(measurement);
-    geometryResult.append(line);
+    geometryResult.insertAdjacentHTML("beforeend", geometryMeasurementHtml(measurement));
   }
 }
 
-function geometryMeasurementText(measurement: ReturnType<typeof evaluateGeomCheck>["measurements"][number]) {
+function geometryMeasurementHtml(measurement: ReturnType<typeof evaluateGeomCheck>["measurements"][number]) {
     const { label, key, project, actual, criteria, status } = measurement;
     const labelKey = "dimension_" + label;
     const translated = t(labelKey);
@@ -200,7 +199,7 @@ function geometryMeasurementText(measurement: ReturnType<typeof evaluateGeomChec
     const delta = project != null && actual != null ? (actual - project).toFixed(2) : "—";
     const limit = status === "incomplete" ? t("engineering_incomplete") : inspectionLimitLabel(criteria, key);
     const verdict = status === "ok" ? t("engineering_conforms") : status === "exceeded" ? t("engineering_nonconforms") : "";
-    return [`${name} · ${project ?? "—"} / ${actual ?? "—"} ${t("form_mm")} · Δ ${delta}`, limit, verdict].filter(Boolean).join(" · ");
+    return measurementHtml({ name, project, actual, delta, limit, verdict, status });
 }
 
 
@@ -2846,8 +2845,8 @@ function renderGeomChecks() {
     const primary = readings.find(item => item.status === "exceeded") ?? readings[0];
     if (primary) {
       const lines = readings.filter(item => item !== primary)
-        .map(item => `<div>${safeValue(geometryMeasurementText(item))}</div>`).join("");
-      dataRows = `<div class="node-values">${safeValue(geometryMeasurementText(primary))}</div>` +
+        .map(geometryMeasurementHtml).join("");
+      dataRows = geometryMeasurementHtml(primary) +
         (lines || dataRows ? `<details class="history-readings"><summary>${t("history_measurements")}</summary>${lines}${dataRows}</details>` : "");
     }
 
